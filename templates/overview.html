@@ -1,81 +1,166 @@
 {% extends "base.html" %}
-{% block title %}BMAC — Overview{% endblock %}
+{% block title %}BMAC — Home{% endblock %}
 {% block content %}
 {% set c = o.counts %}
+{% set f = o.featured %}
 
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+{# One box in the route diagram. kind: ok, part or gap. accent: the colour used
+   for that step type in the traceability graph. #}
+{% macro node(x, y, tag, title, detail, kind, accent, href=None) %}
+{% if href %}<a href="{{ href }}">{% endif %}
+<g>
+    {% if kind == 'gap' %}
+    <rect x="{{ x }}" y="{{ y }}" width="138" height="92" rx="10" fill="none" stroke="#7d95bf" stroke-width="1.5" stroke-dasharray="6 5"/>
+    <text x="{{ x + 10 }}" y="{{ y + 44 }}" fill="#d3def2" font-size="14" font-weight="600">{{ title }}</text>
+    <text x="{{ x + 10 }}" y="{{ y + 66 }}" fill="#a9bbdb" font-size="12">{{ detail }}</text>
+    {% else %}
+    <rect x="{{ x }}" y="{{ y }}" width="138" height="92" rx="10" fill="#0f2447" stroke="{{ '#f2a900' if kind == 'part' else accent }}" stroke-width="1.5"/>
+    <rect x="{{ x }}" y="{{ y }}" width="138" height="5" rx="2" fill="{{ '#f2a900' if kind == 'part' else accent }}"/>
+    <text x="{{ x + 10 }}" y="{{ y + 25 }}" fill="#a9bbdb" font-size="10" font-weight="700" letter-spacing=".8">{{ tag }}</text>
+    <text x="{{ x + 10 }}" y="{{ y + 49 }}" fill="#fff" font-size="{{ 13 if title|length <= 12 else 11 }}" font-weight="600" font-family="IBM Plex Mono, ui-monospace, monospace">{{ title }}</text>
+    <text x="{{ x + 10 }}" y="{{ y + 71 }}" fill="#d3def2" font-size="12">{{ detail }}</text>
+    {% endif %}
+</g>
+{% if href %}</a>{% endif %}
+{% endmacro %}
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap">
 <style>
-    .ov { font-family: 'IBM Plex Sans', system-ui, sans-serif; color: #1d242e; }
+    /* Wider than the 1000px page column so the route diagram stays readable */
+    .ov { color: var(--hz-text, #1a1a2e); position: relative; left: 50%; transform: translateX(-50%); width: min(1240px, calc(100vw - 40px)); }
     .ov-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
-    .ov-strong { font-weight: 600; font-size: 12px; }
-    .ov-sub { font-size: 12px; color: #4b5666; margin-top: 3px; }
-    .ov-hero { background: linear-gradient(135deg, #1b3a6b, #14294d); color: #fff; border-radius: 16px; padding: 44px 40px 36px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
-    .ov-eyebrow { display: inline-block; background: rgba(255,255,255,.12); padding: 6px 16px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: #cfe0ff; }
-    .ov-hero h1 { font-size: 34px; line-height: 1.2; margin: 16px 0 12px; color: #fff; }
-    .ov-hero p { max-width: 600px; margin: 0 auto; font-size: 15px; line-height: 1.55; color: #c6d6f2; }
-    .ov-search { display: flex; gap: 8px; max-width: 520px; margin: 26px auto 0; }
-    .ov-search input { margin: 0; flex: 1; height: 46px; padding: 0 16px; border: 0; border-radius: 10px; font-size: 15px; }
-    .ov-search button { margin: 0; height: 46px; padding: 0 24px; border: 0; border-radius: 10px; background: #f2a900; color: #1d242e; font-weight: 600; font-size: 15px; cursor: pointer; }
+    .ov-hero { background: linear-gradient(180deg, #1b3a6b, #14294d); color: #fff; border-radius: 16px; padding: 36px 32px 24px; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
+    .ov-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+    .ov-badge { display: inline-flex; background: rgba(255,255,255,.12); padding: 6px 16px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: #cfe0ff; }
+    .ov-hero h1 { font-size: 32px; line-height: 1.15; margin: 14px 0 8px; color: #fff; }
+    .ov-hero p { margin: 0; max-width: 520px; font-size: 14px; line-height: 1.55; color: #c6d6f2; }
+    .ov-search { display: flex; gap: 8px; width: 100%; max-width: 360px; }
+    .ov-search input { margin: 0; flex: 1; min-width: 0; height: 44px; padding: 0 14px; border: 0; border-radius: 10px; font-size: 14px; }
+    .ov-search button { margin: 0; height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: #f2a900; color: #1a1a2e; font-weight: 600; font-size: 14px; cursor: pointer; }
     .ov-search button:hover { background: #ffbc1f; }
     .ov-sr { position: absolute; left: -9999px; }
-    .ov-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+    .ov-flow { margin-top: 22px; background: rgba(8,20,44,.45); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 16px 12px 8px; overflow-x: auto; }
+    .ov-flow svg { display: block; min-width: 920px; width: 100%; font-family: inherit; }
+    .ov-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
     .ov-actions a { color: #fff; font-size: 13px; padding: 7px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; text-decoration: none; }
     .ov-actions a:hover { background: rgba(255,255,255,.14); }
-    .ov-scope { display: flex; gap: 10px; align-items: center; margin: 22px 0 -6px; font-size: 13px; }
-    .ov-scope label { margin: 0; display: inline; color: #4b5666; }
-    .ov-scope select { font: inherit; width: auto; margin: 0; padding: 6px 10px; border: 1px solid #8a96a8; background: #f5f7fa; border-radius: 8px; }
-    .ov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 18px; }
-    .ov-kpi { background: #fff; padding: 16px 18px; border: 1px solid #dbe3f0; border-radius: 12px; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
-    .ov-kpi .l { font-size: 11px; font-weight: 600; letter-spacing: .8px; color: #4b5666; text-transform: uppercase; }
-    .ov-kpi .v { font-family: 'IBM Plex Mono', monospace; font-size: 28px; font-weight: 600; margin-top: 4px; }
-    .ov-kpi .v small { font-size: 13px; color: #4b5666; font-weight: 400; }
-    .ov-kpi .n { font-size: 12px; color: #4b5666; }
-    .ov-panel { background: #fff; border: 1px solid #dbe3f0; border-radius: 14px; margin-top: 22px; overflow: hidden; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
-    .ov-panel > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid #e3e9f3; background: #fff; }
-    .ov-panel h2 { margin: 0; font-size: 17px; font-weight: 600; color: #14294d; }
-    .ov-key { display: flex; gap: 16px; font-size: 12px; color: #4b5666; flex-wrap: wrap; }
-    .ov-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
-    .ov-flow { padding: 18px; overflow-x: auto; }
-    .ov-grid { display: grid; grid-template-columns: 64px repeat(5, minmax(0, 1fr)) 22px minmax(170px, 1.2fr); row-gap: 10px; min-width: 860px; }
-    .ov-head { font-size: 11px; font-weight: 600; letter-spacing: .8px; color: #4b5666; margin-bottom: -4px; }
-    .ov-step { border: 1px solid #1f7a4d; border-top: 4px solid #1f7a4d; border-radius: 8px; padding: 8px 9px; margin-right: 8px; min-width: 0; overflow-wrap: anywhere; background: #fff; }
-    .ov-step.ov-gap { border: 1px dashed #6b7686; background: #f5f7fa; color: #4b5666; }
-    .ov-step.ov-part { border-color: #f2a900; border-top-color: #f2a900; }
-    .ov-role { align-self: center; font-size: 12px; font-weight: 700; }
-    .ov-cat { color: #8a2f1b; } .ov-an { color: #0f4c81; }
-    .ov-cell { border-radius: 10px; border: 1px solid #f2a900; border-top: 4px solid #f2a900; padding: 14px 16px; background: #fff; display: flex; flex-direction: column; justify-content: center; }
-    .ov-arrow { display: flex; align-items: center; justify-content: center; color: #0f2540; font-size: 20px; }
-    .ov-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
-    .ov-table th { text-align: left; background: #f5f7fa; font-size: 11px; letter-spacing: .6px; color: #4b5666; padding: 9px 12px; text-transform: uppercase; }
-    .ov-table td { padding: 10px 12px; border-top: 1px solid #dde2e9; white-space: nowrap; font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
-    .ov-table th:first-child, .ov-table td:first-child { padding-left: 18px; }
-    .ov-ok-t { color: #14603b; font-weight: 600; font-family: 'IBM Plex Sans', sans-serif; }
-    .ov-part-t { color: #8a5a00; font-weight: 600; font-family: 'IBM Plex Sans', sans-serif; }
-    .ov-two { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 18px; }
+    .ov-empty { padding: 28px 18px; color: #cfe0ff; font-size: 14px; text-align: center; }
+    .ov-scope { display: flex; gap: 10px; align-items: center; margin: 20px 0 0; font-size: 13px; }
+    .ov-scope label { margin: 0; display: inline; color: var(--hz-muted, #6b6f7b); }
+    .ov-scope select { font: inherit; width: auto; margin: 0; padding: 6px 10px; border: 1px solid var(--hz-border, #dde2ee); border-radius: 8px; background: #fff; }
+    .ov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-top: 16px; }
+    .ov-kpi { background: #fff; padding: 16px 18px; border: 1px solid var(--hz-border, #dde2ee); border-radius: 12px; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
+    .ov-kpi .l { font-size: 11px; font-weight: 600; letter-spacing: .8px; color: var(--hz-muted, #6b6f7b); text-transform: uppercase; }
+    .ov-kpi .v { font-family: 'IBM Plex Mono', monospace; font-size: 26px; font-weight: 600; margin-top: 4px; }
+    .ov-kpi .v small { font-size: 13px; color: var(--hz-muted, #6b6f7b); font-weight: 400; }
+    .ov-kpi .n { font-size: 12px; color: var(--hz-muted, #6b6f7b); }
+    .ov-panel { background: #fff; border: 1px solid var(--hz-border, #dde2ee); border-radius: 14px; margin-top: 20px; overflow: hidden; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
+    .ov-panel > header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; padding: 14px 20px; border-bottom: 1px solid #e3e9f3; }
+    .ov-panel h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--hz-navy, #1b3a6b); }
+    .ov-sub { font-size: 12px; color: var(--hz-muted, #6b6f7b); }
+    .ov-two { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
     @media (max-width: 900px) { .ov-two { grid-template-columns: 1fr; } }
+    .ov-bars { display: flex; gap: 6px; align-items: flex-end; height: 160px; margin: 18px 20px 0; border-bottom: 1px solid #c5ccd6; }
+    .ov-bars i { flex: 1; background: #9db4dc; }
+    .ov-bars i.hi { background: var(--hz-navy, #1b3a6b); }
+    .ov-cov { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .ov-cov td { padding: 9px 20px; border-top: 1px solid #e3e9f3; }
+    .ov-cov td:first-child { width: 22px; padding-right: 0; }
+    .ov-dot { display: inline-block; width: 10px; height: 10px; }
+    .ov-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
+    .ov-table th { text-align: left; background: #f8f9fc; font-size: 11px; letter-spacing: .6px; color: var(--hz-muted, #6b6f7b); padding: 9px 12px; text-transform: uppercase; }
+    .ov-table td { padding: 10px 12px; border-top: 1px solid #e3e9f3; white-space: nowrap; font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
+    .ov-table th:first-child, .ov-table td:first-child { padding-left: 20px; }
+    .ov-ok-t { color: #14603b; font-weight: 600; font-family: inherit; }
+    .ov-part-t { color: #8a5a00; font-weight: 600; font-family: inherit; }
     .ov-items { list-style: none; margin: 0; padding: 0; font-size: 13px; }
-    .ov-items li { padding: 12px 18px; border-bottom: 1px solid #dde2e9; display: flex; gap: 10px; }
+    .ov-items li { padding: 12px 20px; border-bottom: 1px solid #e3e9f3; display: flex; gap: 10px; }
     .ov-items li:last-child { border-bottom: 0; }
     .ov-items i { flex: none; width: 10px; height: 10px; margin-top: 5px; }
-    .ov-empty { padding: 24px 18px; color: #4b5666; font-size: 13px; }
+    .ov-empty-light { padding: 24px 20px; color: var(--hz-muted, #6b6f7b); font-size: 13px; }
 </style>
 
 <div class="ov">
     <section class="ov-hero">
-        <div class="ov-eyebrow">LIVE TRACEABILITY SYSTEM</div>
-        <h1>From raw material to finished cell,<br>every step on record</h1>
-        <p>Follow any cell back through its coated electrodes, the slurry mixes and the
-           materials they came from. Every link is enforced in the database.</p>
-        <form class="ov-search" method="get" action="/directory" role="search">
-            <label for="ovTrace" class="ov-sr">Record ID</label>
-            <input id="ovTrace" name="record_id" placeholder="Trace a record, e.g. MLP-0001" autocomplete="off">
-            <button type="submit">Trace</button>
-        </form>
+        <div class="ov-top">
+            <div>
+                <div class="ov-badge">⚡ LIVE TRACEABILITY SYSTEM</div>
+                <h1>Battery Materials &amp; Cell Traceability</h1>
+                <p>Full-chain visibility from raw electrode material through mixing, coating, cell assembly and testing,
+                   with every relationship enforced at the database level.</p>
+            </div>
+            <form class="ov-search" method="get" action="/directory" role="search">
+                <label for="ovTrace" class="ov-sr">Record ID</label>
+                <input id="ovTrace" name="record_id" placeholder="Trace a record, e.g. MLP-0001" autocomplete="off">
+                <button type="submit">Trace</button>
+            </form>
+        </div>
+
+        <div class="ov-flow">
+        {% if f %}
+        {% set both = f.cathode and f.anode %}
+        {% set cy = 60 if both else 130 %}
+        {% set ay = 200 %}
+        <svg viewBox="0 0 1330 {{ 392 if both else 252 }}" role="img"
+             aria-label="Process route for {{ f.id }}: material, mix and coating for each electrode, then drying and calendering, cell assembly, formation and test.">
+            <g fill="#a9bbdb" font-size="12" font-weight="600" letter-spacing="1">
+                <text x="20" y="26">1 RECEIVE</text><text x="180" y="26">2 MIX</text><text x="340" y="26">3 COAT</text><text x="500" y="26">4 DRY</text><text x="660" y="26">5 CALENDAR</text><text x="850" y="26">6 ASSEMBLE</text><text x="1010" y="26">7 FORMATION</text><text x="1170" y="26">8 TEST</text>
+            </g>
+            <g stroke="#7d95bf" stroke-width="2" fill="none">
+                {% for b, y in ((f.cathode, cy), (f.anode, ay)) %}{% if b %}
+                <path d="M158 {{ y + 46 }}H180M318 {{ y + 46 }}H340M478 {{ y + 46 }}H500M638 {{ y + 46 }}H660"/>
+                {% endif %}{% endfor %}
+                {% if both %}
+                <path d="M798 106H814Q824 106 824 116V166Q824 176 834 176H850"/>
+                <path d="M798 246H814Q824 246 824 236V186Q824 176 834 176H850"/>
+                {% else %}
+                <path d="M798 176H850"/>
+                {% endif %}
+                <path d="M988 176H1010M1148 176H1170"/>
+            </g>
+
+            {% for role, b, y, tint in (("CATHODE", f.cathode, cy, "#ffb8a6"), ("ANODE", f.anode, ay, "#a9d3f5")) %}
+            {% if b %}
+            <text x="20" y="{{ y - 8 }}" fill="{{ tint }}" font-size="11" font-weight="700" letter-spacing="1">{{ role }}</text>
+            {{ node(20, y, "MATERIAL", b.material_id or "No material", (b.chemistry or "not linked"), 'ok' if b.material_id else 'part', '#00e5ff', ('/card/' ~ b.material_id) if b.material_id else None) }}
+            {% if o.mixing %}
+            {{ node(180, y, "SLURRY MIX", b.mixing_id or "No mix linked", ((('%.1f'|format(b.energy_kj)) ~ ' kJ measured') if b.energy_kj is not none else ''), 'ok' if b.mixing_id else 'part', '#ff8a3d', '/mixing') }}
+            {% else %}
+            {{ node(180, y, "", "Mixing", "Not set up", 'gap', '') }}
+            {% endif %}
+            {{ node(340, y, "COATED ELECTRODE", b.coating_id, (('%g'|format(b.gsm) ~ ' gsm') if b.gsm is not none else ''), 'ok', '#7c4dff', '/card/' ~ b.coating_id) }}
+            {{ node(500, y, "", "Drying", "No data source yet", 'gap', '') }}
+            {{ node(660, y, "", "Calendering", "No data source yet", 'gap', '') }}
+            {% endif %}
+            {% endfor %}
+
+            {{ node(850, 130, {"mlp": "MULTI-LAYER POUCH", "slp": "SINGLE-LAYER POUCH", "coincell": "COIN CELL"}[f.type], f.id, (('%.1f'|format(f.energy_kj) ~ ' kJ mixing') if f.energy_kj is not none else (f.project or '')), 'ok', '#ffb800', '/card/' ~ f.id ~ '/lineage') }}
+            {{ node(1010, 130, "PARTLY RECORDED", "Formation", "Capacity on SLP only", 'part', '') }}
+            {% if c.cells_with_cycling %}
+            {{ node(1170, 130, "TEST", "Cycling", c.cells_with_cycling ~ " of " ~ c.cells ~ " cells", 'ok', '#00ff9d', '/cycling/upload') }}
+            {% else %}
+            {{ node(1170, 130, "", "Cycling test", "0 files uploaded", 'gap', '') }}
+            {% endif %}
+
+            <g font-size="12" fill="#d3def2">
+                {% set ly = 345 if both else 205 %}
+                <rect x="20" y="{{ ly - 11 }}" width="12" height="12" fill="#0f2447" stroke="#00e5ff"/><text x="40" y="{{ ly }}">Recorded</text>
+                <rect x="170" y="{{ ly - 11 }}" width="12" height="12" fill="#0f2447" stroke="#f2a900"/><text x="190" y="{{ ly }}">Partly recorded</text>
+                <rect x="340" y="{{ ly - 11 }}" width="12" height="12" fill="none" stroke="#7d95bf" stroke-dasharray="3 2"/><text x="360" y="{{ ly }}">Not recorded yet</text>
+                <text x="850" y="{{ ly }}" fill="#a9bbdb">Select a box to open its record</text>
+            </g>
+        </svg>
+        {% else %}
+        <div class="ov-empty">No cells recorded yet{% if o.project %} in {{ o.project }}{% endif %}. Add a coating and a cell to see the route here.</div>
+        {% endif %}
+        </div>
+
         <div class="ov-actions">
             <a href="/mixing">Add a mixing run</a>
             <a href="/coatings/new">New coating</a>
             <a href="/mlp/new">New cell</a>
             <a href="/cycling/upload">Upload cycling data</a>
+            <a href="/statistics" style="margin-left: auto;">Statistics and graph &rarr;</a>
         </div>
     </section>
 
@@ -88,6 +173,7 @@
             {% endfor %}
         </select>
         <noscript><button type="submit">Apply</button></noscript>
+        {% if f %}<span class="ov-sub">Route shown for the newest cell, <a href="/card/{{ f.id }}/lineage">{{ f.id }}</a></span>{% endif %}
     </form>
 
     <section class="ov-kpis" aria-label="Key figures">
@@ -99,77 +185,51 @@
             <div class="n">measured, linked slurries</div>
             {% else %}<div class="v">&mdash;</div><div class="n">not recorded yet</div>{% endif %}</div>
         <div class="ov-kpi"><div class="l">Coated electrodes</div>
-            <div class="v">{{ c.coatings }}</div><div class="n">{{ c.materials }} materials in stock list</div></div>
+            <div class="v">{{ c.coatings }}</div><div class="n">{{ c.materials }} materials listed</div></div>
         <div class="ov-kpi"><div class="l">Cells built</div>
             <div class="v">{{ c.cells }}</div>
             <div class="n">{{ c.cells_by_type.slp }} SLP, {{ c.cells_by_type.coincell }} coin, {{ c.cells_by_type.mlp }} MLP</div></div>
         <div class="ov-kpi"><div class="l">Passport complete</div>
-            {% if o.featured and o.featured.completeness %}
-            {% set k = o.featured.completeness %}
+            {% if f and f.completeness %}
+            {% set k = f.completeness %}
             <div class="v">{{ (100 * k.filled / k.total)|round|int }}<small>%</small></div>
-            <div class="n">{{ o.featured.id }}, {{ k.filled }} of {{ k.total }} checks</div>
+            <div class="n">{{ f.id }}, {{ k.filled }} of {{ k.total }} checks</div>
             {% else %}<div class="v">&mdash;</div><div class="n">no cells yet</div>{% endif %}</div>
     </section>
 
-    <section class="ov-panel" aria-labelledby="ovFlow">
-        <header>
-            <h2 id="ovFlow">The manufacturing route{% if o.featured %} &mdash; {{ o.featured.id }}{% endif %}</h2>
-            <div class="ov-key">
-                <span><i style="background:#1f7a4d"></i>Recorded</span>
-                <span><i style="background:#f2a900"></i>Partly recorded</span>
-                <span><i style="border:1px solid #6b7686"></i>Not yet recorded</span>
+    <div class="ov-two">
+        <section class="ov-panel" aria-labelledby="ovEn">
+            <header><h2 id="ovEn">Mixing energy by stage</h2>
+                {% if f and f.stages %}<span class="ov-sub ov-mono">{{ f.stages.mixing_id }} &middot; kJ</span>{% endif %}</header>
+            {% if f and f.stages %}
+            {% set st = f.stages %}
+            <div class="ov-bars" role="img" aria-label="Energy per stage in kilojoules, {{ st['values']|length }} stages. The three largest stages use {{ st.top_share }} percent of the total.">
+                {% for v in st['values'] %}<i class="{{ 'hi' if loop.index0 in st.top else '' }}" style="height: {{ (100 * v / st.peak)|round|int }}%;"></i>{% endfor %}
             </div>
-        </header>
-        {% if o.featured %}
-        {% set f = o.featured %}
-        <div class="ov-flow">
-            <div class="ov-grid">
-                <span></span>
-                <span class="ov-head">1 RECEIVE</span><span class="ov-head">2 MIX</span><span class="ov-head">3 COAT</span>
-                <span class="ov-head">4 DRY</span><span class="ov-head">5 CALENDAR</span><span></span><span class="ov-head">6 ASSEMBLE</span>
+            <div style="display: flex; justify-content: space-between; margin: 6px 20px 0;" class="ov-sub"><span>Stage 1</span><span>Stage {{ st['values']|length }}</span></div>
+            <p style="margin: 12px 20px 18px; font-size: 13px; line-height: 1.5; color: #444;">The three highest stages (dark) use about {{ st.top_share }}% of the run's energy. <a href="/mixing">Open the mixing run</a></p>
+            {% else %}
+            <div class="ov-empty-light">No mixing run is linked to the newest cell yet. <a href="/mixing">Add a mixing run</a></div>
+            {% endif %}
+        </section>
 
-                {% for role, b, cls in (("CATHODE", f.cathode, "ov-cat"), ("ANODE", f.anode, "ov-an")) %}
-                {% if b %}
-                <div class="ov-role {{ cls }}">{{ role }}</div>
-                <div class="ov-step {{ '' if b.material_id else 'ov-part' }}">
-                    <div class="ov-mono ov-strong">{{ b.material_id or "No material" }}</div>
-                    <div class="ov-sub">{{ b.chemistry or "not linked" }}</div></div>
-                {% if o.mixing %}
-                <div class="ov-step {{ '' if b.mixing_id else 'ov-part' }}">
-                    {% if b.mixing_id %}<a class="ov-mono ov-strong" href="/mixing">{{ b.mixing_id }}</a>
-                    <div class="ov-sub">{% if b.energy_kj is not none %}{{ "%.1f"|format(b.energy_kj) }} kJ measured{% endif %}</div>
-                    {% else %}<div class="ov-mono ov-strong">No mix linked</div>{% endif %}</div>
-                {% else %}
-                <div class="ov-step ov-gap"><div class="ov-strong">Mixing</div><div class="ov-sub">Not set up</div></div>
-                {% endif %}
-                <div class="ov-step">
-                    <a class="ov-mono ov-strong" href="/card/{{ b.coating_id }}">{{ b.coating_id }}</a>
-                    <div class="ov-sub">{% if b.gsm is not none %}{{ "%g"|format(b.gsm) }} gsm{% endif %}</div></div>
-                <div class="ov-step ov-gap"><div class="ov-strong">Drying</div><div class="ov-sub">No data source yet</div></div>
-                <div class="ov-step ov-gap"><div class="ov-strong">Calendering</div><div class="ov-sub">No data source yet</div></div>
-                {% endif %}
-                {% endfor %}
+        <section class="ov-panel" aria-labelledby="ovCov">
+            <header><h2 id="ovCov">What is captured at each step</h2></header>
+            <table class="ov-cov"><tbody>
+                <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Receive</td><td class="ov-sub">Supplier, certificate of analysis</td></tr>
+                <tr><td><span class="ov-dot" style="{{ 'background:#1f7a4d' if o.mixing else 'border:1px solid #6b7686' }}"></span></td><td>Mix</td><td class="ov-sub">{{ "Stage energy, power, duration" if o.mixing else "Not set up in this database" }}</td></tr>
+                <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Coat</td><td class="ov-sub">Coat weight, porosity</td></tr>
+                <tr><td><span class="ov-dot" style="border:1px solid #6b7686"></span></td><td>Dry, calender</td><td class="ov-sub">Awaiting coater export</td></tr>
+                <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Assemble</td><td class="ov-sub">Electrolyte, date, operator</td></tr>
+                <tr><td><span class="ov-dot" style="background:#f2a900"></span></td><td>Formation</td><td class="ov-sub">Capacity on SLP and coin cells</td></tr>
+                <tr><td><span class="ov-dot" style="{{ 'background:#1f7a4d' if c.cells_with_cycling else 'border:1px solid #6b7686' }}"></span></td><td>Test</td><td class="ov-sub">{{ c.cells_with_cycling }} of {{ c.cells }} cells have cycling data</td></tr>
+            </tbody></table>
+        </section>
+    </div>
 
-                <div class="ov-arrow" aria-hidden="true" style="grid-column: 7; grid-row: 2 / span 2;">&#9654;</div>
-                <div class="ov-cell" style="grid-column: 8; grid-row: 2 / span 2;">
-                    <div class="ov-sub" style="text-transform: uppercase; letter-spacing: .8px; font-weight: 600; margin: 0;">{{ {"mlp": "Multi-layer pouch", "slp": "Single-layer pouch", "coincell": "Coin cell"}[f.type] }}</div>
-                    <div class="ov-mono" style="font-size: 20px; font-weight: 600; margin: 4px 0 8px;">{{ f.id }}</div>
-                    <div class="ov-sub" style="line-height: 1.6;">
-                        {% if f.energy_kj is not none %}Mixing energy: {{ "%.1f"|format(f.energy_kj) }} kJ<br>{% endif %}
-                        {{ f.project or "" }}</div>
-                    <a href="/card/{{ f.id }}/lineage" style="margin-top: 10px; font-size: 13px; font-weight: 600;">Open cell passport &rarr;</a>
-                </div>
-            </div>
-        </div>
-        {% else %}
-        <div class="ov-empty">No cells recorded yet{% if o.project %} in {{ o.project }}{% endif %}. Add a coating and a cell to see its route here.</div>
-        {% endif %}
-    </section>
-
-    <div class="ov-two" style="margin-top: 18px;">
-        <section class="ov-panel" style="margin-top: 0; min-width: 0;" aria-labelledby="ovGen">
-            <header><h2 id="ovGen">Batch genealogy</h2>
-                <span class="ov-sub" style="margin: 0;">Latest {{ o.recent_limit }} cells</span></header>
+    <div class="ov-two">
+        <section class="ov-panel" style="min-width: 0;" aria-labelledby="ovGen">
+            <header><h2 id="ovGen">Batch genealogy</h2><span class="ov-sub">Latest {{ o.recent_limit }} cells</span></header>
             {% if o.genealogy %}
             <div style="overflow-x: auto;">
             <table class="ov-table">
@@ -183,21 +243,21 @@
                     {% if g.anode %}
                     <td>{{ g.anode.material_id or "—" }}</td><td>{{ g.anode.mixing_id or "—" }}</td>
                     {% else %}
-                    <td colspan="2" style="color:#4b5666;">half cell, no anode</td>
+                    <td colspan="2" style="color: #6b6f7b;">half cell, no anode</td>
                     {% endif %}
                     <td>{% if g.linked %}<span class="ov-ok-t">Linked</span>{% else %}<span class="ov-part-t">Partial</span>{% endif %}</td>
                 </tr>
                 {% endfor %}
                 </tbody>
             </table></div>
-            <div style="padding: 10px 18px; border-top: 1px solid #dde2e9; font-size: 13px;">
+            <div style="padding: 10px 20px; border-top: 1px solid #e3e9f3; font-size: 13px;">
                 <a href="/inventory/mlp">All MLP cells</a> &middot; <a href="/inventory/slp">SLP</a> &middot; <a href="/inventory/coincell">Coin cells</a></div>
             {% else %}
-            <div class="ov-empty">No cells to show.</div>
+            <div class="ov-empty-light">No cells to show.</div>
             {% endif %}
         </section>
 
-        <section class="ov-panel" style="margin-top: 0; min-width: 0;" aria-labelledby="ovOpen">
+        <section class="ov-panel" style="min-width: 0;" aria-labelledby="ovOpen">
             <header><h2 id="ovOpen">Open items</h2></header>
             <ul class="ov-items">
                 {% for kind, text, href, label in o.open_items %}
@@ -207,8 +267,5 @@
             </ul>
         </section>
     </div>
-
-    <p style="margin-top: 18px; font-size: 13px;">
-        <a href="/statistics">Statistics and traceability graph</a> &middot; <a href="/graph">Full graph</a> &middot; <a href="/chart">Charts</a></p>
 </div>
 {% endblock %}

@@ -105,3 +105,14 @@ def test_featured_cell_has_a_passport_score(cur):
         pytest.skip("no cells in the database")
     k = o["featured"]["completeness"]
     assert 0 <= k["filled"] <= k["total"]
+
+
+def test_featured_mixing_stages_when_a_mix_is_linked(cur):
+    o = build_overview(cur, None)
+    f = o["featured"]
+    if not (f and o["mixing"] and (f["cathode"] or {}).get("mixing_id")):
+        pytest.skip("newest cell has no linked mixing run")
+    st = f["stages"]
+    assert st["values"] and st["peak"] == max(st["values"])
+    assert len(st["top"]) == min(3, len(st["values"]))
+    assert 0 < st["top_share"] <= 100

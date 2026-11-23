@@ -94,6 +94,39 @@ def coating_step(cur, coating_id, mixing):
     }
 
 
+def mixing_stages(cur, featured):
+    """Energy (kJ) of each stage of the featured cell's first linked mixing run,
+    with the three biggest stages' share of the total. None if no run is linked.
+    """
+    mix_id = next(
+        (
+            b["mixing_id"]
+            for b in (featured["cathode"], featured["anode"])
+            if b and b["mixing_id"]
+        ),
+        None,
+    )
+    if not mix_id:
+        return None
+    cur.execute(
+        "SELECT energy_kj FROM tbl_mixing_stage WHERE mixing_id = %s "
+        "AND energy_kj IS NOT NULL ORDER BY stage_no",
+        (mix_id,),
+    )
+    values = [float(r[0]) for r in cur.fetchall()]
+    if not values:
+        return None
+    total = sum(values)
+    top = sorted(range(len(values)), key=lambda i: -values[i])[:3]
+    return {
+        "mixing_id": mix_id,
+        "values": [round(v, 1) for v in values],
+        "peak": round(max(values), 1),
+        "top": sorted(top),
+        "top_share": round(100 * sum(values[i] for i in top) / total) if total else 0,
+    }
+
+
 def branch_linked(step, mixing):
     """True if the branch has its material, and its mix where mixing exists."""
     return bool(step and step["material_id"] and (step["mixing_id"] or not mixing))
@@ -184,6 +217,7 @@ def build_overview(cur, allowed, project=None):
             if b and b["energy_kj"] is not None
         ]
         featured["energy_kj"] = round(sum(kj), 1) if kj else None
+        featured["stages"] = mixing_stages(cur, featured) if mixing else None
 
     cur.execute(
         f"SELECT COUNT(*) FROM ({CELLS_SQL}) c{where}"
