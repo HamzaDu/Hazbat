@@ -91,6 +91,8 @@ PAGES = [
     "/api/chart/gsm-by-coating",
     "/api/chart/records-per-table",
     "/api/chart/coatings-over-time",
+    "/overview",
+    "/overview?project=LEAP",
 ]
 
 RECORD_PAGES = [
