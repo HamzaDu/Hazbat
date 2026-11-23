@@ -76,7 +76,9 @@ def test_a_project_the_user_cannot_see_is_ignored(cur):
     asked = build_overview(cur, ["LEAP"], project="FAST")
     assert asked["project"] is None
     assert asked["counts"] == narrow["counts"]
-    assert [g["id"] for g in asked["genealogy"]] == [g["id"] for g in narrow["genealogy"]]
+    assert [g["id"] for g in asked["genealogy"]] == [
+        g["id"] for g in narrow["genealogy"]
+    ]
 
 
 def test_one_project_filter_narrows_counts(cur):

@@ -77,8 +77,12 @@ def coating_step(cur, coating_id, mixing):
     row = cur.fetchone()
     if not row:
         return {
-            "coating_id": coating_id, "gsm": None, "material_id": None,
-            "chemistry": None, "mixing_id": None, "energy_kj": None,
+            "coating_id": coating_id,
+            "gsm": None,
+            "material_id": None,
+            "chemistry": None,
+            "mixing_id": None,
+            "energy_kj": None,
         }
     return {
         "coating_id": row[0],
@@ -108,7 +112,11 @@ def build_overview(cur, allowed, project=None):
     coatings = one_count(cur, f"SELECT COUNT(*) FROM tbl_coating{where}", params)
     n_cells = {
         t: one_count(cur, f"SELECT COUNT(*) FROM {tbl}{where}", params)
-        for t, tbl in (("slp", "tbl_slp"), ("coincell", "tbl_coincell"), ("mlp", "tbl_mlp"))
+        for t, tbl in (
+            ("slp", "tbl_slp"),
+            ("coincell", "tbl_coincell"),
+            ("mlp", "tbl_mlp"),
+        )
     }
     mixes = (
         one_count(cur, f"SELECT COUNT(*) FROM tbl_mixing_run{where}", params)
@@ -145,7 +153,7 @@ def build_overview(cur, allowed, project=None):
     recent = cur.fetchall()
 
     genealogy = []
-    for cell_id, cell_type, cell_project, date_made, cat, an in recent:
+    for cell_id, cell_type, cell_project, _date, cat, an in recent:
         cathode = coating_step(cur, cat, mixing)
         anode = coating_step(cur, an, mixing)
         branches = [b for b in (cathode, anode) if b]
@@ -198,17 +206,39 @@ def build_overview(cur, allowed, project=None):
     )
     open_items = []
     if total_cells and not cells_with_cycling:
-        open_items.append(("warn", "No cycling data for any cell.", "/cycling/upload", "Upload"))
+        open_items.append(
+            ("warn", "No cycling data for any cell.", "/cycling/upload", "Upload")
+        )
     elif total_cells and cells_with_cycling < total_cells:
         n = total_cells - cells_with_cycling
-        open_items.append(("warn", f"{n} of {total_cells} cells have no cycling data.", "/cycling/upload", "Upload"))
+        open_items.append(
+            (
+                "warn",
+                f"{n} of {total_cells} cells have no cycling data.",
+                "/cycling/upload",
+                "Upload",
+            )
+        )
     if unmixed:
-        open_items.append(("warn", f"{unmixed} coating(s) are not linked to a mixing run.", "/mixing", "Mixing"))
+        open_items.append(
+            (
+                "warn",
+                f"{unmixed} coating(s) are not linked to a mixing run.",
+                "/mixing",
+                "Mixing",
+            )
+        )
     if not mixing:
-        open_items.append(("none", "Mixing is not set up in this database yet.", None, None))
-    open_items.append(("none", "Drying and calendering have no data source yet.", None, None))
+        open_items.append(
+            ("none", "Mixing is not set up in this database yet.", None, None)
+        )
+    open_items.append(
+        ("none", "Drying and calendering have no data source yet.", None, None)
+    )
     if total_cells:
-        open_items.append(("warn", "End-of-life passport fields are placeholders.", None, None))
+        open_items.append(
+            ("warn", "End-of-life passport fields are placeholders.", None, None)
+        )
 
     return {
         "projects": projects,

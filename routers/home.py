@@ -12,23 +12,7 @@ from services.overview import build_overview
 router = APIRouter()
 
 
-@router.get("/", response_class=HTMLResponse)
-def home(request: Request):
-    """Home page, or the setup page if there are no users yet."""
-    if not has_users():
-        return templates.TemplateResponse(request, "unsetup.html")
-    redirect = require_login(request)
-    if redirect:
-        return redirect
-    return templates.TemplateResponse(request, "home.html")
-
-
-@router.get("/overview", response_class=HTMLResponse)
-def overview(request: Request, project: str = ""):
-    """Overview: the route from material to cell for the projects the user can see."""
-    redirect = require_login(request)
-    if redirect:
-        return redirect
+def render_overview(request: Request, project: str):
     conn = get_connection(read_only=True)
     cur = conn.cursor()
     try:
@@ -37,3 +21,32 @@ def overview(request: Request, project: str = ""):
         cur.close()
         conn.close()
     return templates.TemplateResponse(request, "overview.html", {"o": data})
+
+
+@router.get("/", response_class=HTMLResponse)
+def home(request: Request, project: str = ""):
+    """Overview, or the setup page if there are no users yet."""
+    if not has_users():
+        return templates.TemplateResponse(request, "unsetup.html")
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    return render_overview(request, project)
+
+
+@router.get("/overview", response_class=HTMLResponse)
+def overview(request: Request, project: str = ""):
+    """Same page as the home page."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    return render_overview(request, project)
+
+
+@router.get("/statistics", response_class=HTMLResponse)
+def statistics(request: Request):
+    """The previous home page: record counts, charts and the traceability graph."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    return templates.TemplateResponse(request, "home.html")

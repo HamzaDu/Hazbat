@@ -92,6 +92,7 @@ PAGES = [
     "/api/chart/records-per-table",
     "/api/chart/coatings-over-time",
     "/overview",
+    "/statistics",
     "/overview?project=LEAP",
 ]
 
