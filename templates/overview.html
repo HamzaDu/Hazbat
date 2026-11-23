@@ -9,30 +9,41 @@
     .ov-mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; }
     .ov-strong { font-weight: 600; font-size: 12px; }
     .ov-sub { font-size: 12px; color: #4b5666; margin-top: 3px; }
-    .ov-bar { background: #fff; border: 1px solid #c5ccd6; padding: 10px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 13px; }
-    .ov-bar { margin: 0; }
-    .ov-bar label { margin: 0; display: inline; color: inherit; }
-    .ov-bar select { font: inherit; width: auto; margin: 0; padding: 6px 10px; border: 1px solid #8a96a8; background: #f5f7fa; border-radius: 0; }
-    .ov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1px; background: #c5ccd6; border: 1px solid #c5ccd6; margin-top: 16px; }
-    .ov-kpi { background: #fff; padding: 14px 16px; }
+    .ov-hero { background: linear-gradient(135deg, #1b3a6b, #14294d); color: #fff; border-radius: 16px; padding: 44px 40px 36px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,.15); }
+    .ov-eyebrow { display: inline-block; background: rgba(255,255,255,.12); padding: 6px 16px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: .06em; color: #cfe0ff; }
+    .ov-hero h1 { font-size: 34px; line-height: 1.2; margin: 16px 0 12px; color: #fff; }
+    .ov-hero p { max-width: 600px; margin: 0 auto; font-size: 15px; line-height: 1.55; color: #c6d6f2; }
+    .ov-search { display: flex; gap: 8px; max-width: 520px; margin: 26px auto 0; }
+    .ov-search input { margin: 0; flex: 1; height: 46px; padding: 0 16px; border: 0; border-radius: 10px; font-size: 15px; }
+    .ov-search button { margin: 0; height: 46px; padding: 0 24px; border: 0; border-radius: 10px; background: #f2a900; color: #1d242e; font-weight: 600; font-size: 15px; cursor: pointer; }
+    .ov-search button:hover { background: #ffbc1f; }
+    .ov-sr { position: absolute; left: -9999px; }
+    .ov-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+    .ov-actions a { color: #fff; font-size: 13px; padding: 7px 14px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; text-decoration: none; }
+    .ov-actions a:hover { background: rgba(255,255,255,.14); }
+    .ov-scope { display: flex; gap: 10px; align-items: center; margin: 22px 0 -6px; font-size: 13px; }
+    .ov-scope label { margin: 0; display: inline; color: #4b5666; }
+    .ov-scope select { font: inherit; width: auto; margin: 0; padding: 6px 10px; border: 1px solid #8a96a8; background: #f5f7fa; border-radius: 8px; }
+    .ov-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-top: 18px; }
+    .ov-kpi { background: #fff; padding: 16px 18px; border: 1px solid #dbe3f0; border-radius: 12px; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
     .ov-kpi .l { font-size: 11px; font-weight: 600; letter-spacing: .8px; color: #4b5666; text-transform: uppercase; }
     .ov-kpi .v { font-family: 'IBM Plex Mono', monospace; font-size: 28px; font-weight: 600; margin-top: 4px; }
     .ov-kpi .v small { font-size: 13px; color: #4b5666; font-weight: 400; }
     .ov-kpi .n { font-size: 12px; color: #4b5666; }
-    .ov-panel { background: #fff; border: 1px solid #c5ccd6; margin-top: 18px; }
-    .ov-panel > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid #c5ccd6; background: #f5f7fa; }
-    .ov-panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+    .ov-panel { background: #fff; border: 1px solid #dbe3f0; border-radius: 14px; margin-top: 22px; overflow: hidden; box-shadow: 0 1px 4px rgba(20,41,77,.06); }
+    .ov-panel > header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-bottom: 1px solid #e3e9f3; background: #fff; }
+    .ov-panel h2 { margin: 0; font-size: 17px; font-weight: 600; color: #14294d; }
     .ov-key { display: flex; gap: 16px; font-size: 12px; color: #4b5666; flex-wrap: wrap; }
     .ov-key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
     .ov-flow { padding: 18px; overflow-x: auto; }
     .ov-grid { display: grid; grid-template-columns: 64px repeat(5, minmax(0, 1fr)) 22px minmax(170px, 1.2fr); row-gap: 10px; min-width: 860px; }
     .ov-head { font-size: 11px; font-weight: 600; letter-spacing: .8px; color: #4b5666; margin-bottom: -4px; }
-    .ov-step { border: 1px solid #1f7a4d; border-top: 4px solid #1f7a4d; padding: 8px 9px; margin-right: 8px; min-width: 0; overflow-wrap: anywhere; background: #fff; }
+    .ov-step { border: 1px solid #1f7a4d; border-top: 4px solid #1f7a4d; border-radius: 8px; padding: 8px 9px; margin-right: 8px; min-width: 0; overflow-wrap: anywhere; background: #fff; }
     .ov-step.ov-gap { border: 1px dashed #6b7686; background: #f5f7fa; color: #4b5666; }
     .ov-step.ov-part { border-color: #f2a900; border-top-color: #f2a900; }
     .ov-role { align-self: center; font-size: 12px; font-weight: 700; }
     .ov-cat { color: #8a2f1b; } .ov-an { color: #0f4c81; }
-    .ov-cell { border: 1px solid #f2a900; border-top: 4px solid #f2a900; padding: 14px 16px; background: #fff; display: flex; flex-direction: column; justify-content: center; }
+    .ov-cell { border-radius: 10px; border: 1px solid #f2a900; border-top: 4px solid #f2a900; padding: 14px 16px; background: #fff; display: flex; flex-direction: column; justify-content: center; }
     .ov-arrow { display: flex; align-items: center; justify-content: center; color: #0f2540; font-size: 20px; }
     .ov-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
     .ov-table th { text-align: left; background: #f5f7fa; font-size: 11px; letter-spacing: .6px; color: #4b5666; padding: 9px 12px; text-transform: uppercase; }
@@ -50,8 +61,26 @@
 </style>
 
 <div class="ov">
-    <form class="ov-bar" method="get" action="">
-        <label for="ovProject" style="font-weight: 600;">Project</label>
+    <section class="ov-hero">
+        <div class="ov-eyebrow">LIVE TRACEABILITY SYSTEM</div>
+        <h1>From raw material to finished cell,<br>every step on record</h1>
+        <p>Follow any cell back through its coated electrodes, the slurry mixes and the
+           materials they came from. Every link is enforced in the database.</p>
+        <form class="ov-search" method="get" action="/directory" role="search">
+            <label for="ovTrace" class="ov-sr">Record ID</label>
+            <input id="ovTrace" name="record_id" placeholder="Trace a record, e.g. MLP-0001" autocomplete="off">
+            <button type="submit">Trace</button>
+        </form>
+        <div class="ov-actions">
+            <a href="/mixing">Add a mixing run</a>
+            <a href="/coatings/new">New coating</a>
+            <a href="/mlp/new">New cell</a>
+            <a href="/cycling/upload">Upload cycling data</a>
+        </div>
+    </section>
+
+    <form class="ov-scope" method="get" action="">
+        <label for="ovProject">Showing</label>
         <select id="ovProject" name="project" onchange="this.form.submit()">
             <option value="">All my projects</option>
             {% for p in o.projects %}
@@ -59,7 +88,6 @@
             {% endfor %}
         </select>
         <noscript><button type="submit">Apply</button></noscript>
-        <span style="margin-left: auto; color: #4b5666; font-size: 12px;">Live from the database</span>
     </form>
 
     <section class="ov-kpis" aria-label="Key figures">
@@ -85,7 +113,7 @@
 
     <section class="ov-panel" aria-labelledby="ovFlow">
         <header>
-            <h2 id="ovFlow">Process coverage: electrode to cell{% if o.featured %} &mdash; {{ o.featured.id }}{% endif %}</h2>
+            <h2 id="ovFlow">The manufacturing route{% if o.featured %} &mdash; {{ o.featured.id }}{% endif %}</h2>
             <div class="ov-key">
                 <span><i style="background:#1f7a4d"></i>Recorded</span>
                 <span><i style="background:#f2a900"></i>Partly recorded</span>
