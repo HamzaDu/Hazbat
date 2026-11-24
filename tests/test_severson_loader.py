@@ -10,6 +10,7 @@ import os
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 from psycopg2 import OperationalError
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 os.chdir(ROOT)
 
 from core.db import get_connection  # noqa: E402
+from scripts.load_severson import read_severson_mat  # noqa: E402
 from scripts.synth.cycling import make_severson_cells  # noqa: E402
 from services.cycle_tables import (  # noqa: E402
     load_severson_cells,
@@ -185,3 +187,48 @@ def test_cell_without_curves_loads_without_features():
     finally:
         conn.rollback()
         conn.close()
+
+
+def write_tiny_mat(path, n_cells, n_cycles):
+    """A MATLAB v7.3 style file (HDF5 with object references) of tiny cells, in the
+    layout of the original Severson batch files."""
+    h5py = pytest.importorskip("h5py")
+    reference = h5py.ref_dtype
+    with h5py.File(path, "w") as h5:
+        batch = h5.create_group("batch")
+        summaries = batch.create_dataset("summary", (n_cells, 1), dtype=reference)
+        cycles = batch.create_dataset("cycles", (n_cells, 1), dtype=reference)
+        lives = batch.create_dataset("cycle_life", (n_cells, 1), dtype=reference)
+        for cell in range(n_cells):
+            group = h5.create_group(f"s{cell}")
+            for name in ("QDischarge", "QCharge", "chargetime", "IR", "Tmax"):
+                values = 1.0 + 0.001 * cell + 0.0001 * np.arange(n_cycles)
+                group.create_dataset(name, data=values.reshape(1, -1))
+            summaries[cell, 0] = group.ref
+            curves = h5.create_group(f"c{cell}")
+            curve_refs = curves.create_dataset("Qdlin", (n_cycles, 1), dtype=reference)
+            for number in range(n_cycles):
+                curve = h5.create_dataset(
+                    f"c{cell}/q{number}", data=np.full((1, 5), float(number))
+                )
+                curve_refs[number, 0] = curve.ref
+            cycles[cell, 0] = curves.ref
+            life = h5.create_dataset(f"life{cell}", data=[[100.0 + cell]])
+            lives[cell, 0] = life.ref
+
+
+def test_read_severson_mat_gives_the_json_structure(tmp_path):
+    path = tmp_path / "tiny.mat"
+    write_tiny_mat(path, n_cells=3, n_cycles=120)
+
+    cells = read_severson_mat(str(path), "SEV-T", skip={1})
+
+    assert sorted(cells) == ["SEV-T-01", "SEV-T-03"]  # position 1 was skipped
+    cell = cells["SEV-T-03"]
+    assert cell["cycle_life"] == 102.0
+    assert len(cell["summary"]["QD"]) == 120
+    assert cell["summary"]["QD"][0] == pytest.approx(1.002)
+    # Cycles 10 and 100 are stored under their 0-based positions
+    assert sorted(cell["cycles"]) == ["9", "99"]
+    assert cell["cycles"]["99"]["Qdlin"] == [99.0] * 5
+    assert len(severson_rows(cell)) == 120

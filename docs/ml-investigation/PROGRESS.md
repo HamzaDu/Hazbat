@@ -120,6 +120,11 @@ Cards are in `docs/ml-investigation/cards/` (synthetic numbers only); real resul
 
 ## Stage 7: Summary written last in `REPORT.md`.
 
+## Stage 8: real Severson cells for C1 (done)
+- Downloaded the open batch of 2017-06-30 (2.0 GB; the batch 1 file could not be located through the data site's
+  API) into `data/open/severson/` (covered by the `data/` ignore). `scripts.load_severson` reads `.mat` files with h5py;
+  C1 re-run on 43 real cells (run 439); card, `REPORT.md` and `talk_figures/6_c1_severson_real` updated.
+
 ## Next
 - Andrew's review. Nothing has been pushed. Decisions are listed under "Next steps" in `REPORT.md`.
 

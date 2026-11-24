@@ -1,12 +1,15 @@
 """Presentation figures from the synthetic world only (16:9, 300 dpi PNG and SVG).
 
     python3 -m scripts.make_talk_figures                  # all five
+    python3 -m scripts.make_talk_figures --only severson  # real open Severson cells
     python3 -m scripts.make_talk_figures --only u1 u3     # some of them
     python3 -m scripts.make_talk_figures --refresh-curve  # redo the slow U3 learning curve
 
 Files go to docs/ml-investigation/talk_figures/. Every number comes from the synthetic
 world (SYN- rows in the dev database, or files generated in memory), never from
 data/real/. Load the world first: python3 -m scripts.load_world --synthetic.
+The exception is "severson": the open Severson et al. 2019 cells (cell IDs SEV-B2-...,
+loaded with scripts/load_severson.py), marked with their citation.
 
 Colours are the validated reference palette (blue, orange, aqua; light surface). The
 heatmaps use its blue-to-red diverging pair with a grey midpoint.
@@ -33,6 +36,7 @@ from services.mesys import parse_mesys_csv  # noqa: E402
 OUTPUT_DIR = Path("docs/ml-investigation/talk_figures")
 CURVE_CACHE = Path("data/synthetic/u3_learning_curve.json")
 SYNTHETIC_COATINGS = "SYN-CAT-9%"
+SEVERSON_PREFIX = "SEV-B2"  # the real open Severson cells
 HEATMAP_COATING = "SYN-CAT-9006"  # one of the three planted edge-defect coatings
 OUTLIER_ROW_PERCENT = 5.0  # a heatmap row this far from the median row is dropped
 SMOOTH_POSITIONS = 15  # running mean over matched web positions in the U2 figure
@@ -88,12 +92,12 @@ def new_figure(rows=1, cols=1, **kwargs):
     return plt.subplots(rows, cols, figsize=FIGURE_SIZE, **kwargs)
 
 
-def add_note(fig):
+def add_note(fig, text="Synthetic data"):
     """The small 'Synthetic data' note in the bottom-right corner."""
     fig.text(
         0.992,
         0.012,
-        "Synthetic data",
+        text,
         ha="right",
         va="bottom",
         fontsize=NOTE_SIZE,
@@ -101,9 +105,9 @@ def add_note(fig):
     )
 
 
-def save(fig, name):
+def save(fig, name, note="Synthetic data"):
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    add_note(fig)
+    add_note(fig, note)
     paths = []
     for extension in ("png", "svg"):
         path = OUTPUT_DIR / f"{name}.{extension}"
@@ -356,9 +360,7 @@ def figure_u2():
     )
     ax.set_xlabel("Wet traverse average (gauge units)")
     ax.set_ylabel("Dry traverse average (gauge units)")
-    mappable = plt.cm.ScalarMappable(
-        cmap=cmap, norm=plt.Normalize(vmin=low, vmax=high)
-    )
+    mappable = plt.cm.ScalarMappable(cmap=cmap, norm=plt.Normalize(vmin=low, vmax=high))
     colourbar = fig.colorbar(mappable, ax=ax, pad=0.02, fraction=0.04)
     colourbar.set_label("Solids fraction (one line per coating)", fontsize=LABEL_SIZE)
     colourbar.ax.tick_params(labelsize=TICK_SIZE)
@@ -462,6 +464,7 @@ def figure_u3(refresh):
 
 def figure_c1():
     cells = ml_c1.load_cells("severson_2019")
+    cells = cells[~cells["cell_id"].str.startswith(SEVERSON_PREFIX)]  # real: severson
     for cell_id in cells["cell_id"]:
         if not str(cell_id).startswith("SYN-SEV"):
             raise SystemExit(f"{cell_id} is not a synthetic cell; stopping.")
@@ -512,6 +515,63 @@ def figure_c1():
     return save(fig, "5_c1_predicted_vs_actual")
 
 
+# --- 6. C1 on the real Severson cells ---------------------------------------------
+
+
+SEVERSON_CITATION = (
+    "Open data: Severson et al., Nature Energy 4, 383-391 (2019), "
+    "doi:10.1038/s41560-019-0356-8"
+)
+
+
+def figure_severson():
+    cells = ml_c1.load_cells("severson_2019")
+    cells = cells[cells["cell_id"].str.startswith(SEVERSON_PREFIX)]
+    table = ml_c1.training_table(cells.reset_index(drop=True))
+    result = ml_c1.train_and_score(table)
+    actual = np.exp(np.array(result["scatter"]["actual"]))
+    predicted = np.exp(np.array(result["scatter"]["predicted"]))
+    score = result["score"][result["model_name"]]
+    baseline = result["score"]["Dummy"]
+
+    low = float(min(actual.min(), predicted.min())) * 0.9
+    high = float(max(actual.max(), predicted.max())) * 1.05
+    fig, ax = new_figure()
+    ax.plot([low, high], [low, high], color=MUTED, linestyle="--", linewidth=2)
+    ax.scatter(actual, predicted, s=70, color=BLUE, edgecolor=SURFACE, linewidth=1.2)
+    ax.set_xlim(low, high)
+    ax.set_ylim(low, high)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel("Actual cycle life (cycles to 80 % capacity)")
+    ax.set_ylabel("Predicted cycle life (cycles)")
+    ax.text(
+        high * 0.97,
+        low + (high - low) * 0.02,
+        "Perfect prediction (y = x)",
+        ha="right",
+        va="bottom",
+        fontsize=NOTE_SIZE,
+        color=MUTED,
+    )
+    fig.subplots_adjust(left=0.1, right=0.6, top=0.96, bottom=0.14)
+    fig.text(
+        0.64,
+        0.5,
+        f"{len(table)} real cells, each predicted\n"
+        "by a model that never saw it\n"
+        "(leave one cell out)\n\n"
+        f"{result['model_name']}\n"
+        f"Mean error {score['percent_error']:.1f} %, R\u00b2 {score['r2']:.2f}\n"
+        f"Baseline (mean life): R\u00b2 {baseline['r2']:.2f}",
+        ha="left",
+        va="center",
+        fontsize=LABEL_SIZE,
+        color=INK,
+        linespacing=1.4,
+    )
+    return save(fig, "6_c1_severson_real", SEVERSON_CITATION)
+
+
 # --- Main -------------------------------------------------------------------------
 
 
@@ -520,7 +580,7 @@ def main(argv=None):
     parser.add_argument(
         "--only",
         nargs="+",
-        choices=("heatmap", "u1", "u2", "u3", "c1"),
+        choices=("heatmap", "u1", "u2", "u3", "c1", "severson"),
         help="make only these figures",
     )
     parser.add_argument(
@@ -538,6 +598,7 @@ def main(argv=None):
         "u2": figure_u2,
         "u3": lambda: figure_u3(args.refresh_curve),
         "c1": figure_c1,
+        "severson": figure_severson,
     }
     for name in wanted:
         for path in makers[name]():

@@ -55,7 +55,9 @@ Some terms, briefly:
   `tbl_cycle_summary`.
 - `services/cycle_protocol.py` suggests the protocol label and fills the per-cycle rows after an upload.
   `services/cycle_tables.py` reads Severson-style JSON into the same tables.
-- `scripts/load_severson.py` loads Severson-style JSON: `python3 -m scripts.load_severson <file.json>`.
+- `scripts/load_severson.py` loads Severson-style JSON, or an original Severson batch `.mat` file (needs h5py, in
+  requirements-dev.txt): `python3 -m scripts.load_severson <file.json>` or
+  `python3 -m scripts.load_severson <file.mat> --prefix SEV-B2 --skip 7 8 9 15 16`.
 - `scripts/synth/cycling.py` writes fake cells: `python3 -m scripts.synth.cycling` (files in
   `data/synthetic/cycling/`), `--load` to insert the world's cells, `--remove` to delete them.
 - Model C1 (`services/ml_c1.py`, `scripts/ml_c1.py`).
@@ -114,7 +116,7 @@ see the venv here).
    present: `python3 -m scripts.load_world --real`.
 2. Run the models: `python3 -m scripts.ml_u1`, `python3 -m scripts.ml_u2`, `python3 -m scripts.ml_u3`,
    `python3 -m scripts.ml_m1`, `python3 -m scripts.ml_c1`. U1 also takes `--only synthetic|real` and `--dry-run`;
-   M1 and C1 take `--dry-run`. Figures go to `docs/ml-investigation/figures/` (synthetic) and
+   M1 and C1 take `--dry-run`; C1 also takes `--prefix SEV-B2` for the real Severson cells (without it, real cells are left out). Figures go to `docs/ml-investigation/figures/` (synthetic) and
    `data/real/figures/` (real). U3 takes about ten minutes (the learning curve).
 3. Tests and lint: `/opt/venv/bin/pytest -v` and `/opt/venv/bin/pre-commit run --all-files`. A full run takes
    about 3 minutes once the dev database is full.
@@ -254,7 +256,25 @@ Card: [cards/m1.md](cards/m1.md). Figures: `m1_scatter.png`, `m1_importance.png`
 
 ### C1: early-life cycle prediction
 Card: [cards/c1.md](cards/c1.md). Figures: `c1_predicted_vs_actual.png`, `c1_importance.png`,
-`c1_world_cells.png`.
+`c1_world_cells.png`, and for the real Severson cells `c1_severson_predicted_vs_actual.png`,
+`c1_severson_importance.png`.
+
+**Real Severson cells (open data; Severson et al., Nature Energy 4, 383-391, 2019).** 43 cells of the batch of
+2017-06-30 (five continuation cells skipped), loaded with `scripts.load_severson` and scored with
+`python3 -m scripts.ml_c1 --prefix SEV-B2` (run 439), leave one cell out against a Dummy baseline on the same folds.
+Computed lives match the file's `cycle_life`.
+
+| Model | RMSE (log cycles) | R2 | Mean error in cycles |
+|-------|-------------------|----|----------------------|
+| Dummy (mean) | 0.220 | -0.05 | 13.2 % |
+| Elastic net | 0.157 | 0.46 | 9.3 % |
+| Boosted tree (chosen) | 0.154 | 0.49 | 9.0 % |
+
+- The models beat the baseline on real cells, and `log_var_dq` is the top feature (correlation with log life -0.82),
+  as in the paper. The gain is modest: the lives are bunched (median 481 cycles, most 430 to 560).
+- Not stable: one cell of 148 cycles carries much of the tree's score. Without it the elastic net wins (R2 0.57,
+  6.1 % error) and the tree falls to R2 0.19 (scratch run, not recorded). The model choice used the reported folds.
+- 43 cells from one batch; not comparable with the paper's test errors, and no claim about BRAID cells.
 - **Question**: from the first 100 cycles, how well can cycle life (cycles to 80 % of 1100 mAh nominal) be
   predicted? 60 synthetic Severson-shaped cells, leave one cell out; features are the nine `REDUCED_FEATURES`.
 - **Score**:
@@ -281,9 +301,9 @@ Card: [cards/c1.md](cards/c1.md). Figures: `c1_predicted_vs_actual.png`, `c1_imp
 - The 120 world cells never reach 80 %, so no error can be computed; their predicted lives only order the cells
   (rank correlation about 0.88 with cycle-200 retention, which is partly circular because `fade_slope` itself tracks
   retention there, and those cells sit at the edge of the training range) and are not lives.
-- **Minimum real data**: real Severson data needs `h5py` (not installed, not a dependency) to convert the MATLAB
-  files, then the loader; about 124 cells in the original study. Real BRAID cells must each run to 80 % of nominal.
-  See REPORT_REAL.md (internal).
+- **Minimum real data**: the Severson batch above is loaded (43 cells); the other two batches would give about 80
+  more (original study: about 124 cells). Real BRAID cells must each run to 80 % of nominal. See REPORT_REAL.md
+  (internal).
 
 ## Real vs synthetic
 The repo is public, so real results are not described here. Real numbers are in the gitignored
@@ -297,7 +317,7 @@ The repo is public, so real results are not described here. Real numbers are in 
 | U2 wet to dry | Synthetic | The ratio follows solids fraction (effect 3) | Across-coating claims outside the synthetic world |
 | U3 mixing to uniformity | Synthetic only | Pipeline, learning-curve method, direction of effects 1 to 3 | Anything about real data, or useful prediction at 30 runs |
 | M1 mixer power | Synthetic | Pipeline | Physics, run-level generalisation beyond the generator |
-| C1 cycle life | Synthetic only (Severson-shaped) | Pipeline, loader, feature table | Any claim about real cells |
+| C1 cycle life | Synthetic (Severson-shaped) and 43 real open Severson cells | Pipeline, loader, feature table; on real open cells, beats the baseline with `log_var_dq` on top | Any claim about BRAID cells; a stable choice of model |
 | Cycling upload hook and protocol label | Synthetic (tests) | The per-cycle table fills and a label is suggested | Label accuracy on protocols the tests do not cover |
 | `v_coating_features` checks | Synthetic world | The view reproduces the planted values | Lineage for real coatings |
 | Electrode sheet proposal | Invented example IDs | A table design and upload rules | Any loaded data (nothing was loaded) |
