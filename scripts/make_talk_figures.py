@@ -388,6 +388,32 @@ def load_curve(refresh):
     return curve
 
 
+def draw_u3_top(ax, sizes, found, sign):
+    """The top panel: share of draws that find the planted effect."""
+    ax.plot(
+        sizes,
+        found,
+        color=BLUE,
+        marker="o",
+        markersize=9,
+        linewidth=2.5,
+        label="Knead energy ranked top",
+    )
+    ax.plot(
+        sizes,
+        sign,
+        color=ORANGE,
+        marker="s",
+        markersize=9,
+        linewidth=2.5,
+        label="Knead energy has the right sign",
+    )
+    ax.axhline(80, color=MUTED, linestyle=":", linewidth=2)
+    ax.set_ylim(0, 105)
+    ax.set_ylabel("Share of draws (%)")
+    ax.legend(loc="lower right", frameon=False)
+
+
 def figure_u3(refresh):
     curve = load_curve(refresh)
     sizes = []
@@ -409,28 +435,7 @@ def figure_u3(refresh):
         baseline.append(1.0 - (n / (n - 1)) ** 2)
 
     fig, (top, bottom) = new_figure(2, 1, sharex=True)
-    top.plot(
-        sizes,
-        found,
-        color=BLUE,
-        marker="o",
-        markersize=9,
-        linewidth=2.5,
-        label="Knead energy ranked top",
-    )
-    top.plot(
-        sizes,
-        sign,
-        color=ORANGE,
-        marker="s",
-        markersize=9,
-        linewidth=2.5,
-        label="Knead energy has the right sign",
-    )
-    top.axhline(80, color=MUTED, linestyle=":", linewidth=2)
-    top.set_ylim(0, 105)
-    top.set_ylabel("Share of draws (%)")
-    top.legend(loc="lower right", frameon=False)
+    draw_u3_top(top, sizes, found, sign)
 
     bottom.fill_between(sizes, low, high, color=BLUE, alpha=0.18, linewidth=0)
     bottom.plot(
@@ -456,7 +461,15 @@ def figure_u3(refresh):
     bottom.set_xticks(sizes)
     bottom.legend(loc="lower right", frameon=False)
     fig.subplots_adjust(left=0.1, right=0.98, top=0.97, bottom=0.12, hspace=0.12)
-    return save(fig, "4_u3_learning_curve")
+    paths = save(fig, "4_u3_learning_curve")
+
+    # Slide version: the top panel only, with its own x-axis
+    slide, ax = new_figure()
+    draw_u3_top(ax, sizes, found, sign)
+    ax.set_xlabel("Number of runs used")
+    ax.set_xticks(sizes)
+    slide.subplots_adjust(left=0.1, right=0.98, top=0.97, bottom=0.12)
+    return paths + save(slide, "4b_u3_learning_curve_slide")
 
 
 # --- 5. C1: predicted against actual cycle life -----------------------------------
