@@ -1,7 +1,9 @@
 """Drying, calendering and porosity of a coating.
 
 GET  /process                        every coating's mixing, drying and calendering
-GET  /process/dataset.csv            the same as a CSV for training models
+GET  /process/dataset.csv            the same as a CSV
+GET  /api/process/model              train a model on those rows (target, project)
+POST /api/process/predict            what the model expects for a planned process
 GET  /coatings/{id}/process          one coating's page (process.html)
 POST /coatings/{id}/foil             choose the foil
 POST /coatings/{id}/drying           add a drying record
@@ -11,8 +13,10 @@ POST /process/{kind}/{record_id}/delete   remove one (kind: drying or calenderin
 Checks, calculations and database work are in services/process.py.
 """
 
-from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Body, Form, Request
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from core.auth import current_user, get_allowed_projects, require_login
 from core.db import get_connection
@@ -35,6 +39,7 @@ from services.process_dataset import (
     stage_counts,
     to_csv,
 )
+from services.process_model import ModelError, predict, train_and_score
 from services.records import detect_record_type, record_visible
 
 router = APIRouter()
@@ -116,6 +121,38 @@ def process_dataset_csv(request: Request, project: str = ""):
             "Content-Disposition": 'attachment; filename="hazbat_process_dataset.csv"'
         },
     )
+
+
+@router.get("/api/process/model")
+def process_model(request: Request, target: str = "porosity_pct", project: str = ""):
+    """Train a model on the coatings this user may see and score it."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    rows = build_dataset(
+        get_allowed_projects(request), chosen_project(request, project)
+    )
+    try:
+        return train_and_score(rows, target)
+    except ModelError as e:
+        return JSONResponse({"error": str(e)}, status_code=422)
+
+
+@router.post("/api/process/predict")
+def process_predict(request: Request, body: Annotated[dict, Body()]):
+    """The model's expectation for a planned process: {target, project, inputs}."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    inputs = body.get("inputs")
+    if not isinstance(inputs, dict):
+        return JSONResponse({"error": "Send the settings as inputs."}, status_code=422)
+    project = chosen_project(request, str(body.get("project") or ""))
+    rows = build_dataset(get_allowed_projects(request), project)
+    try:
+        return predict(rows, str(body.get("target") or ""), inputs)
+    except ModelError as e:
+        return JSONResponse({"error": str(e)}, status_code=422)
 
 
 @router.get("/coatings/{coating_id}/process", response_class=HTMLResponse)

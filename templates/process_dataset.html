@@ -22,6 +22,18 @@
     .mx-chip.good { background: rgba(0,255,157,0.15); color: #00ff9d; }
     .mx-pick { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; color: #9aa6c7; }
     .mx-pick select { margin: 0; width: auto; padding: 5px 8px; background: #141b30; color: #e8e8f0; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; }
+    .mx-model { height: auto; min-height: 420px; }
+    .pm-btn { margin: 0; width: auto; padding: 6px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #f2a900; color: #0b1d3a; border: 0; cursor: pointer; }
+    .pm-btn[disabled] { opacity: .6; cursor: wait; }
+    .pm-verdict { font-size: 14px; color: #e8e8f0; margin: 6px 0 10px; }
+    .pm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .pm-chart { position: relative; height: 300px; }
+    .pm-whatif { margin-top: 16px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 12px; }
+    .pm-whatif h4 { margin: 0 0 8px; color: #a9c8f0; }
+    .pm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+    .pm-fields label { display: block; font-size: 12px; color: #9aa6c7; margin: 0; }
+    .pm-fields input { margin: 2px 0 0; width: 100%; padding: 5px 8px; background: #141b30; color: #e8e8f0; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; }
+    .pm-answer { margin-left: 12px; font-size: 15px; font-weight: 700; color: #7dbbff; }
     .pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
     .pd-table th { background: #f5f8fc; text-align: left; padding: 8px; border-bottom: 2px solid #ccc; white-space: nowrap; }
     .pd-table td { padding: 8px; border-bottom: 1px solid #eee; white-space: nowrap; }
@@ -89,6 +101,7 @@
         <button type="button" class="mx-tab" data-view="drying" role="tab">Drying</button>
         <button type="button" class="mx-tab" data-view="calendering" role="tab">Calendering</button>
         <button type="button" class="mx-tab" data-view="porosity" role="tab">What drives porosity</button>
+        <button type="button" class="mx-tab" data-view="model" role="tab">Model</button>
     </div>
 
     <div class="mx-view" id="view-mixing"><canvas id="cMixing"></canvas></div>
@@ -102,11 +115,31 @@
         <div style="position: relative; height: 360px;"><canvas id="cScatter"></canvas></div>
     </div>
 
+    <div class="mx-view mx-model" id="view-model" hidden>
+        <div class="mx-pick">
+            <label for="pmTarget" style="margin: 0; color: #9aa6c7;">Predict</label><select id="pmTarget"></select>
+            <button type="button" class="pm-btn" id="pmTrain">Train model</button>
+            <span id="pmChips"></span>
+        </div>
+        <p class="pm-verdict" id="pmVerdict">Trains inside the app on the coatings above. Nothing leaves this page.</p>
+        <div class="pm-grid">
+            <div class="pm-chart"><canvas id="cPmScatter"></canvas></div>
+            <div class="pm-chart"><canvas id="cPmImportance"></canvas></div>
+        </div>
+        <form class="pm-whatif" id="pmWhatIf" hidden>
+            <h4>What if we ran it like this?</h4>
+            <div class="pm-fields" id="pmFields"></div>
+            <button type="submit" class="pm-btn">Predict</button>
+            <span class="pm-answer" id="pmAnswer" aria-live="polite"></span>
+        </form>
+    </div>
+
     <p class="mx-caption" id="pdCaption"></p>
     <div class="mx-empty" id="pdEmpty" hidden></div>
     <img class="graph-watermark" src="/static/img/wmg-white.png" alt="" aria-hidden="true">
 </div>
 
+<div id="pdMeta" data-project="{{ project or '' }}" hidden></div>
 <script type="application/json" id="pdData">{{ rows | tojson }}</script>
 <script src="/static/js/process.js" defer></script>
 

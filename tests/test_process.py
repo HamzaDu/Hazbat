@@ -485,3 +485,23 @@ def test_process_page_has_the_guide_the_chart_data_and_the_script(client, coatin
     assert "/static/js/process.js" in text
     assert coating in text  # in the table and in the chart data
     assert client.get("/static/js/process.js").status_code == 200
+
+
+@needs_database
+def test_model_routes_answer_in_words_when_there_is_too_little_data(client, coating):
+    response = client.get("/api/process/model?target=porosity_pct")
+    assert response.status_code == 422
+    assert "at least" in response.json()["error"]
+    assert client.get("/api/process/model?target=nonsense").status_code == 422
+    assert (
+        client.post("/api/process/predict", json={"target": "porosity_pct"}).status_code
+        == 422
+    )
+    assert "Model" in client.get("/process").text
+
+
+@needs_database
+def test_the_model_tab_is_on_the_process_page(client, coating):
+    text = client.get("/process").text
+    assert 'data-view="model"' in text
+    assert 'id="pmTrain"' in text

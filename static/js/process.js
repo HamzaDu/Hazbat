@@ -35,6 +35,7 @@
         mixing: 'Mixing energy of the slurry behind each coating (bars) and the mixer\'s peak power (line).',
         drying: 'Drying temperature (bars, method named under each coating) and time (line). A floating oven is set by web speed and zones, so it may have no single temperature.',
         calendering: 'Measured electrode thickness before and after calendering, with the roller gap that was set and the compression it gave.',
+        model: 'A random forest trained here on the coatings above. Each coating is predicted by a model that has not seen it (leave-one-out) and compared with just guessing the average.',
         porosity: 'Each point is one coating; the shape and colour show the drying method (circle hot plate, triangle floating oven, square vacuum oven). This shows what was recorded; it is not a fitted model.',
     };
 
@@ -166,7 +167,110 @@
         return '';
     }
 
-    const DRAWERS = { mixing: drawMixing, drying: drawDrying, calendering: drawCalendering, porosity: drawScatter };
+    // ---- Model: trained by the app (services/process_model.py), nothing exported ----
+    const project = document.getElementById('pdMeta').dataset.project;
+    const MODEL_TARGETS = { porosity_pct: 'Porosity (%)', density_g_cm3: 'Electrode density (g/cm³)', mean_formation_capacity: 'Formation capacity' };
+    let trained = null;
+
+    const fmt = n => (Math.abs(n) >= 100 ? n.toFixed(0) : n.toFixed(2));
+    function chip(text, good) {
+        const span = document.createElement('span');
+        span.className = 'mx-chip' + (good ? ' good' : '');
+        span.textContent = text;
+        return span;
+    }
+
+    function drawModel(m) {
+        const lo = Math.min(...m.points.map(p => Math.min(p.actual, p.predicted)));
+        const hi = Math.max(...m.points.map(p => Math.max(p.actual, p.predicted)));
+        const pad = (hi - lo || 1) * 0.1;
+        draw('cPmScatter', {
+            type: 'scatter',
+            data: { datasets: [
+                { label: 'Coatings', data: m.points.map(p => ({ x: p.actual, y: p.predicted, id: p.id })),
+                  backgroundColor: BLUE.main, borderColor: BLUE.main, pointRadius: 7, pointHoverRadius: 9 },
+                { label: 'Perfect prediction', type: 'line', data: [{ x: lo - pad, y: lo - pad }, { x: hi + pad, y: hi + pad }],
+                  borderColor: '#ffffff', borderDash: [5, 4], borderWidth: 1.2, pointRadius: 0 },
+            ] },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                scales: { x: axis('Measured ' + m.label, { min: lo - pad, max: hi + pad }),
+                          y: axis('Predicted (not seen in training)', { min: lo - pad, max: hi + pad }) },
+                plugins: { legend, title: { display: true, text: 'Predicted vs measured', color: '#e8e8f0' },
+                           tooltip: { callbacks: { label: i => i.raw.id ? `${i.raw.id}: measured ${i.raw.x}, predicted ${i.raw.y}` : '' } } },
+            },
+        });
+        draw('cPmImportance', {
+            type: 'bar',
+            data: { labels: m.importance.map(i => i.feature),
+                    datasets: [{ label: 'Importance', data: m.importance.map(i => i.value), backgroundColor: BLUE.main, borderRadius: 4 }] },
+            options: {
+                indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                scales: { x: axis('Share of the model\'s decisions', { beginAtZero: true }), y: axis() },
+                plugins: { legend: { display: false }, title: { display: true, text: 'What the model leans on', color: '#e8e8f0' } },
+            },
+        });
+    }
+
+    function fillWhatIf(m) {
+        const box = document.getElementById('pmFields');
+        box.textContent = '';
+        m.features.forEach(f => {
+            const label = document.createElement('label');
+            label.textContent = f.label;
+            const input = document.createElement('input');
+            input.type = 'number'; input.step = 'any'; input.name = f.key;
+            input.value = +f.median.toFixed(2);
+            label.appendChild(input);
+            box.appendChild(label);
+        });
+        document.getElementById('pmWhatIf').hidden = false;
+        document.getElementById('pmAnswer').textContent = '';
+    }
+
+    async function trainModel() {
+        const target = document.getElementById('pmTarget').value;
+        const button = document.getElementById('pmTrain');
+        const verdict = document.getElementById('pmVerdict');
+        button.disabled = true; verdict.textContent = 'Training…';
+        try {
+            const res = await fetch(`/api/process/model?target=${encodeURIComponent(target)}&project=${encodeURIComponent(project)}`);
+            const m = await res.json();
+            if (!res.ok) throw new Error(m.error || 'Could not train.');
+            trained = m;
+            const chips = document.getElementById('pmChips');
+            chips.textContent = '';
+            chips.append(chip(`${m.rows} coatings`), chip(`R² ${m.r2.toFixed(2)}`), chip(`typical error ±${fmt(m.mae)}`),
+                         chip(`guessing the average: ±${fmt(m.baseline_mae)}`));
+            verdict.textContent = m.beats_baseline
+                ? `Better than guessing the average (error ±${fmt(m.mae)} against ±${fmt(m.baseline_mae)}). With ${m.rows} coatings treat it as a first indication, not a result.`
+                : `Not better than guessing the average yet (error ±${fmt(m.mae)} against ±${fmt(m.baseline_mae)}). More coatings with the process recorded are needed.`;
+            drawModel(m); fillWhatIf(m);
+        } catch (err) {
+            trained = null;
+            verdict.textContent = err.message;
+            ['cPmScatter', 'cPmImportance'].forEach(id => { if (charts[id]) { charts[id].destroy(); delete charts[id]; } });
+            document.getElementById('pmChips').textContent = '';
+            document.getElementById('pmWhatIf').hidden = true;
+        } finally { button.disabled = false; }
+    }
+
+    async function predictWhatIf(event) {
+        event.preventDefault();
+        if (!trained) return;
+        const inputs = {};
+        new FormData(event.target).forEach((v, k) => { inputs[k] = v; });
+        const answer = document.getElementById('pmAnswer');
+        answer.textContent = '…';
+        const res = await fetch('/api/process/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: trained.target, project, inputs }) });
+        const out = await res.json();
+        answer.textContent = res.ok ? `${trained.label}: about ${fmt(out.prediction)}` : (out.error || 'Could not predict.');
+    }
+
+    function drawModelView() { return ''; }  // drawn on demand by the Train button
+
+    const DRAWERS = { model: drawModelView, mixing: drawMixing, drying: drawDrying, calendering: drawCalendering, porosity: drawScatter };
 
     function show(name) {
         view = name;
@@ -187,6 +291,10 @@
         select.addEventListener('change', () => show('porosity'));
     }
 
+    const targetSelect = document.getElementById('pmTarget');
+    Object.entries(MODEL_TARGETS).forEach(([k, v]) => targetSelect.appendChild(new Option(v, k)));
+    document.getElementById('pmTrain').addEventListener('click', trainModel);
+    document.getElementById('pmWhatIf').addEventListener('submit', predictWhatIf);
     fillSelect('pdX', X_CHOICES, 'mix_energy_kj');
     fillSelect('pdY', Y_CHOICES, 'porosity_pct');
     document.querySelectorAll('.mx-tab').forEach(t => t.addEventListener('click', () => show(t.dataset.view)));
