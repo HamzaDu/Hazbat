@@ -9,6 +9,113 @@
     coat weight {{ num(coating.gsm) }} g/m²
 </p>
 
+
+<style>
+    .pf { margin-top: 20px; padding: 22px; border-radius: 14px; background: linear-gradient(135deg, #0b1d3a, #14305d); color: #fff; }
+    .pf h2 { margin: 0 0 4px; font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: #a9bbdb; font-weight: 700; }
+    .pf-row { display: flex; align-items: stretch; gap: 0; flex-wrap: wrap; margin-top: 14px; }
+    .pf-card { flex: 1 1 200px; min-width: 190px; background: #0f2447; border: 1.5px solid var(--c); border-radius: 12px; padding: 14px 16px; position: relative; }
+    .pf-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 5px; border-radius: 10px 10px 0 0; background: var(--c); }
+    .pf-card.gap { background: none; border-style: dashed; border-color: #7d95bf; }
+    .pf-card.gap::before { display: none; }
+    .pf-arrow { flex: 0 0 34px; align-self: center; text-align: center; color: #7d95bf; font-size: 22px; }
+    .pf-tag { font-size: 10px; font-weight: 700; letter-spacing: .9px; color: #a9bbdb; margin-top: 4px; }
+    .pf-big { font-size: 26px; font-weight: 600; margin: 6px 0 2px; font-family: 'IBM Plex Mono', ui-monospace, monospace; }
+    .pf-big small { font-size: 13px; font-weight: 500; color: #a9bbdb; }
+    .pf-sub { font-size: 12.5px; color: #d3def2; line-height: 1.5; }
+    .pf-sub a { color: #8fd3ff; }
+    .pf-bars { display: flex; align-items: flex-end; gap: 3px; height: 34px; margin-top: 10px; }
+    .pf-bars i { flex: 1; background: #ff8a3d; opacity: .75; border-radius: 2px 2px 0 0; min-width: 3px; }
+    .pf-gauge { height: 8px; border-radius: 4px; background: #1f3a6b; margin-top: 10px; overflow: hidden; }
+    .pf-gauge i { display: block; height: 100%; background: #00ff9d; }
+    .pf-note { font-size: 12.5px; color: #a9bbdb; margin: 14px 0 0; }
+    .pf-note a { color: #8fd3ff; }
+</style>
+<section class="pf" aria-label="Process route of {{ coating.coating_id }}">
+    <h2>Process route</h2>
+    <div class="pf-row">
+        {% if mix %}
+        <div class="pf-card" style="--c: #ff8a3d;">
+            <div class="pf-tag">1 · SLURRY MIX</div>
+            <div class="pf-big">{{ num(mix.energy_kj) }} <small>kJ</small></div>
+            <div class="pf-sub">
+                <a href="/mixing">{{ mix.mixing_id }}</a> · {{ mix.mixer }}<br>
+                {% if mix.stages %}{{ mix.stages | length }} stages{% endif %}
+                {% if mix.duration_s %}· {{ (mix.duration_s / 60) | round(0) | int }} min{% endif %}
+                {% if mix.peak_power_w %}· peak {{ (mix.peak_power_w / 1000) | round(1) }} kW{% endif %}
+            </div>
+            {% if mix.stages %}
+            <div class="pf-bars" role="img" aria-label="Energy per mixing stage">
+                {% for v in mix.stages %}<i style="height: {{ (100 * v / mix.stage_peak) | round | int }}%;"></i>{% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="pf-card gap">
+            <div class="pf-tag">1 · SLURRY MIX</div>
+            <div class="pf-big" style="font-size: 18px;">Not linked</div>
+            <div class="pf-sub">Link a mixing run to this coating on the <a href="/mixing">Mixing</a> page.</div>
+        </div>
+        {% endif %}
+        <div class="pf-arrow">&rarr;</div>
+        {% if dryings %}
+        {% set d = dryings[-1] %}
+        <div class="pf-card" style="--c: #f2a900;">
+            <div class="pf-tag">2 · DRYING</div>
+            <div class="pf-big" style="font-size: 20px;">{{ d.method_label }}</div>
+            <div class="pf-sub">
+                {% if d.setpoint_c is not none %}{{ num(d.setpoint_c, 0) }} °C{% endif %}
+                {% if d.duration_min is not none %}· {{ num(d.duration_min, 0) }} min{% endif %}
+                {% if d.web_speed_m_min is not none %}<br>web speed {{ num(d.web_speed_m_min, 2) }} m/min{% endif %}
+                {% if d.zone_temps_c %}<br>zones {{ d.zone_temps_c }} °C{% endif %}
+                {% if dryings | length > 1 %}<br>{{ dryings | length }} records, latest shown{% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="pf-card gap">
+            <div class="pf-tag">2 · DRYING</div>
+            <div class="pf-big" style="font-size: 18px;">Not recorded</div>
+            <div class="pf-sub">Add it below.</div>
+        </div>
+        {% endif %}
+        <div class="pf-arrow">&rarr;</div>
+        {% if passes %}
+        {% set last = passes[-1] %}
+        <div class="pf-card" style="--c: #f2a900;">
+            <div class="pf-tag">3 · CALENDERING</div>
+            <div class="pf-big" style="font-size: 20px;">{{ passes | length }} {{ 'pass' if passes | length == 1 else 'passes' }}</div>
+            <div class="pf-sub">
+                {% if last.gap_um is not none %}gap {{ num(last.gap_um, 0) }} µm<br>{% endif %}
+                {{ num(passes[0].thickness_before_um, 0) }} → {{ num(last.thickness_after_um, 0) }} µm
+                {% if passes[0].thickness_before_um and last.thickness_after_um %}<br>compression {{ num(passes[0].thickness_before_um / last.thickness_after_um, 2) }}×{% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="pf-card gap">
+            <div class="pf-tag">3 · CALENDERING</div>
+            <div class="pf-big" style="font-size: 18px;">Not recorded</div>
+            <div class="pf-sub">Add it below.</div>
+        </div>
+        {% endif %}
+        <div class="pf-arrow">&rarr;</div>
+        {% if final.density is not none %}
+        <div class="pf-card" style="--c: #00ff9d;">
+            <div class="pf-tag">RESULT · ELECTRODE</div>
+            <div class="pf-big">{{ num(final.porosity, 0) }}<small> % porosity</small></div>
+            <div class="pf-sub">{{ num(final.density, 2) }} g/cm³ electrode density<br>theoretical {{ num(theoretical_density, 2) }} g/cm³</div>
+            {% if final.porosity is not none %}<div class="pf-gauge" role="img" aria-label="Porosity {{ num(final.porosity, 0) }} per cent"><i style="width: {{ [[final.porosity, 0] | max, 100] | min | round | int }}%;"></i></div>{% endif %}
+        </div>
+        {% else %}
+        <div class="pf-card gap">
+            <div class="pf-tag">RESULT · ELECTRODE</div>
+            <div class="pf-big" style="font-size: 18px;">Density and porosity</div>
+            <div class="pf-sub">Need: {% if needs %}{{ needs | join("; ") }}{% else %}a calendering pass with measured thickness{% endif %}.</div>
+        </div>
+        {% endif %}
+    </div>
+    <p class="pf-note">Each coating becomes one row of training data. <a href="/process">See all coatings and download the dataset &rarr;</a></p>
+</section>
+
 {% if error %}<p class="error">{{ error }}</p>{% endif %}
 
 <div class="result">

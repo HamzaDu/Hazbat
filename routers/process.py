@@ -1,6 +1,8 @@
 """Drying, calendering and porosity of a coating.
 
-GET  /coatings/{id}/process          the page (process.html)
+GET  /process                        every coating's mixing, drying and calendering
+GET  /process/dataset.csv            the same as a CSV for training models
+GET  /coatings/{id}/process          one coating's page (process.html)
 POST /coatings/{id}/foil             choose the foil
 POST /coatings/{id}/drying           add a drying record
 POST /coatings/{id}/calendering      add a calendering pass
@@ -10,10 +12,12 @@ Checks, calculations and database work are in services/process.py.
 """
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from core.auth import current_user, get_allowed_projects, require_login
+from core.db import get_connection
 from core.templates import templates
+from services.overview import visible_projects
 from services.process import (
     RECORD_TABLES,
     ProcessError,
@@ -24,6 +28,7 @@ from services.process import (
     record_coating,
     set_foil,
 )
+from services.process_dataset import COLUMNS, REQUIRED, build_dataset, to_csv
 from services.records import detect_record_type, record_visible
 
 router = APIRouter()
@@ -36,6 +41,24 @@ def coating_allowed(request: Request, coating_id: str) -> bool:
     return record_visible(coating_id, get_allowed_projects(request))
 
 
+def chosen_project(request: Request, project: str):
+    """The project filter, or None if blank or not one this user may see."""
+    allowed = get_allowed_projects(request)
+    if project and project in visible_projects_for(allowed):
+        return project
+    return None
+
+
+def visible_projects_for(allowed):
+    conn = get_connection(read_only=True)
+    cur = conn.cursor()
+    try:
+        return visible_projects(cur, allowed)
+    finally:
+        cur.close()
+        conn.close()
+
+
 def render_page(request: Request, coating_id: str, error=None, success=None):
     page = build_process(coating_id)
     if not page:
@@ -44,6 +67,49 @@ def render_page(request: Request, coating_id: str, error=None, success=None):
     page["success"] = success
     page["full_name"] = current_user(request).get("full_name")
     return templates.TemplateResponse(request, "process.html", page)
+
+
+@router.get("/process", response_class=HTMLResponse)
+def process_overview(request: Request, project: str = ""):
+    """Mixing, drying and calendering of every coating the user may see, with
+    a download for training models.
+    """
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    allowed = get_allowed_projects(request)
+    project = chosen_project(request, project)
+    rows = build_dataset(allowed, project)
+    return templates.TemplateResponse(
+        request,
+        "process_dataset.html",
+        {
+            "rows": rows,
+            "project": project,
+            "projects": visible_projects_for(allowed),
+            "complete": sum(1 for r in rows if r["complete"]),
+            "required": REQUIRED,
+            "columns": COLUMNS,
+        },
+    )
+
+
+@router.get("/process/dataset.csv")
+def process_dataset_csv(request: Request, project: str = ""):
+    """The same rows as a CSV file. Empty cells were not recorded."""
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    rows = build_dataset(
+        get_allowed_projects(request), chosen_project(request, project)
+    )
+    return Response(
+        to_csv(rows),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="hazbat_process_dataset.csv"'
+        },
+    )
 
 
 @router.get("/coatings/{coating_id}/process", response_class=HTMLResponse)

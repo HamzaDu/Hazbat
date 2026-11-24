@@ -237,9 +237,46 @@ def coating_row(cur, coating_id):
     }
 
 
+def has_mixing(cur) -> bool:
+    """True if the mixing tables exist in this database."""
+    cur.execute("SELECT to_regclass('tbl_mixing_run') IS NOT NULL")
+    return cur.fetchone()[0]
+
+
+def mix_summary(cur, mixing_id):
+    """The linked mixing run's headline numbers and energy per stage, or None
+    if there is no run (or no mixing tables).
+    """
+    if not mixing_id or not has_mixing(cur):
+        return None
+    cur.execute(
+        "SELECT mixing_id, mixer, total_energy_kj, duration_s, peak_power_w "
+        "FROM tbl_mixing_run WHERE mixing_id = %s",
+        (mixing_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+    cur.execute(
+        "SELECT energy_kj FROM tbl_mixing_stage WHERE mixing_id = %s "
+        "AND energy_kj IS NOT NULL ORDER BY stage_no",
+        (mixing_id,),
+    )
+    stages = [float(r[0]) for r in cur.fetchall()]
+    return {
+        "mixing_id": row[0],
+        "mixer": row[1],
+        "energy_kj": float(row[2]) if row[2] is not None else None,
+        "duration_s": int(row[3]) if row[3] is not None else None,
+        "peak_power_w": float(row[4]) if row[4] is not None else None,
+        "stages": [round(v, 1) for v in stages],
+        "stage_peak": max(stages) if stages else None,
+    }
+
+
 def mix_ingredients(cur, mixing_id):
     """(material_id, role, mass_g, true_density) for each ingredient of a mix."""
-    if not mixing_id:
+    if not mixing_id or not has_mixing(cur):
         return []
     cur.execute(
         "SELECT i.material_id, i.role, i.mass_g, m.true_density_g_cm3 "
@@ -310,6 +347,7 @@ def build_process(coating_id):
             return None
         foils = list_foils(cur)
         ingredients = mix_ingredients(cur, coating["mixing_id"])
+        mix = mix_summary(cur, coating["mixing_id"])
         dryings = drying_records(cur, coating_id)
         passes = calendering_records(cur, coating_id)
     finally:
@@ -340,9 +378,21 @@ def build_process(coating_id):
             ratio = before / after
         record["compression"] = ratio
 
+    final = {"density": None, "porosity": None, "thickness_um": None}
+    for record in passes:  # the last pass that has a result
+        if record["after_density"] is not None:
+            final = {
+                "density": record["after_density"],
+                "porosity": record["after_porosity"],
+                "thickness_um": record["thickness_after_um"],
+            }
+
     return {
         "coating": coating,
         "foils": foils,
+        "mix": mix,
+        "ingredients": ingredients,
+        "final": final,
         "dryings": dryings,
         "passes": passes,
         "theoretical_density": theoretical,

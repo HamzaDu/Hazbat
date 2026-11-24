@@ -379,3 +379,97 @@ def test_new_sql_is_plain_ascii():
     text = (ROOT / "migrations" / "005_drying_calendering.sql").read_text()
     assert text.isascii()
     assert "label" not in text
+
+
+# --- The combined process dataset ----------------------------------------------------
+
+
+def test_role_percentages_leave_out_the_solvent():
+    from services.process_dataset import role_percentages
+
+    result = role_percentages(INGREDIENTS)
+    assert result["active_pct"] == 95.0
+    assert result["conductive_pct"] == 2.5
+    assert result["binder_pct"] == 2.5
+
+
+def test_role_percentages_without_solids_are_none():
+    from services.process_dataset import role_percentages
+
+    assert role_percentages([]) == {
+        "active_pct": None,
+        "conductive_pct": None,
+        "binder_pct": None,
+    }
+
+
+def test_csv_leaves_unrecorded_values_blank():
+    from services.process_dataset import COLUMNS, to_csv
+
+    row = dict.fromkeys(COLUMNS)
+    row["coating_id"] = "X-C001"
+    row["porosity_pct"] = 31.8
+    lines = to_csv([row]).strip().splitlines()
+    assert lines[0].split(",") == list(COLUMNS)
+    values = lines[1].split(",")
+    assert values[0] == "X-C001"
+    assert values[COLUMNS.index("porosity_pct")] == "31.8"
+    assert values[COLUMNS.index("project")] == ""
+
+
+@needs_database
+def test_dataset_row_joins_mixing_drying_and_calendering(client, coating):
+    from services.process_dataset import build_dataset
+
+    client.post(f"/coatings/{coating}/foil", data={"foil_id": "AL-15"})
+    client.post(
+        f"/coatings/{coating}/drying",
+        data={"method": "hot_plate", "setpoint_c": "80", "duration_min": "45"},
+    )
+    client.post(
+        f"/coatings/{coating}/calendering",
+        data={"gap_um": "55", "thickness_before_um": "80", "thickness_after_um": "65"},
+    )
+    row = next(r for r in build_dataset(None) if r["coating_id"] == coating)
+    assert row["mixing_id"] == MIX
+    assert row["active_pct"] == 95.0
+    assert row["drying_method"] == "hot_plate"
+    assert row["drying_setpoint_c"] == 80
+    assert row["calender_gap_um"] == 55
+    assert row["density_g_cm3"] == pytest.approx(3.0)
+    assert row["porosity_pct"] == pytest.approx(31.8, abs=0.1)
+    assert row["compression_ratio"] == pytest.approx(80 / 65, abs=0.001)
+    # the test mix has no recorded energy, so the row is not complete
+    assert row["complete"] is False
+
+
+@needs_database
+def test_dataset_respects_project_scope(client, coating):
+    from services.process_dataset import build_dataset
+
+    assert coating in [r["coating_id"] for r in build_dataset(["LEAP"])]
+    assert coating not in [r["coating_id"] for r in build_dataset(["FAST"])]
+    assert build_dataset([]) == []
+
+
+@needs_database
+def test_process_pages_and_csv_download(client, coating):
+    page = client.get("/process")
+    assert page.status_code == 200
+    assert coating in page.text
+    csv_response = client.get("/process/dataset.csv")
+    assert csv_response.status_code == 200
+    assert csv_response.headers["content-type"].startswith("text/csv")
+    assert csv_response.text.startswith("coating_id,project")
+    assert coating in csv_response.text
+    # an unknown project filter is ignored rather than trusted
+    assert client.get("/process?project=NoSuch").status_code == 200
+    anonymous = TestClient(main.app, follow_redirects=False)
+    assert anonymous.get("/process/dataset.csv").status_code in (302, 303, 307)
+
+
+@needs_database
+def test_coating_page_shows_the_route_in_order(client, coating):
+    text = client.get(page_url(coating)).text
+    assert text.index("1 · SLURRY MIX") < text.index("2 · DRYING")
+    assert text.index("2 · DRYING") < text.index("3 · CALENDERING")
