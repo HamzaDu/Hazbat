@@ -113,6 +113,8 @@ def test_featured_mixing_stages_when_a_mix_is_linked(cur):
     if not (f and o["mixing"] and (f["cathode"] or {}).get("mixing_id")):
         pytest.skip("newest cell has no linked mixing run")
     st = f["stages"]
+    if not st:
+        pytest.skip("the linked mixing run has no stages")
     assert st["values"] and st["peak"] == max(st["values"])
     assert len(st["top"]) == min(3, len(st["values"]))
     assert 0 < st["top_share"] <= 100

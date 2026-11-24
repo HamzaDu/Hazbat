@@ -197,20 +197,28 @@ def list_foils(cur):
     thinnest last within a material.
     """
     cur.execute(
-        "SELECT foil_id, material, thickness_um, label FROM tbl_foils "
+        "SELECT foil_id, material, thickness_um FROM tbl_foils "
         "WHERE active ORDER BY material, thickness_um DESC"
     )
-    return [
-        {"foil_id": r[0], "material": r[1], "thickness_um": float(r[2]), "label": r[3]}
-        for r in cur.fetchall()
-    ]
+    foils = []
+    for foil_id, material, thickness in cur.fetchall():
+        name = "Aluminium" if material == "Al" else "Copper"
+        foils.append(
+            {
+                "foil_id": foil_id,
+                "material": material,
+                "thickness_um": float(thickness),
+                "label": f"{name} {float(thickness):g} µm",
+            }
+        )
+    return foils
 
 
 def coating_row(cur, coating_id):
     """The coating's own values, or None if it does not exist."""
     cur.execute(
         "SELECT c.coating_id, c.project, c.material_id, c.coat_weight_gsm, "
-        "c.foil_id, f.thickness_um, f.label, c.mixing_id "
+        "c.foil_id, f.thickness_um, c.mixing_id "
         "FROM tbl_coating c LEFT JOIN tbl_foils f ON f.foil_id = c.foil_id "
         "WHERE c.coating_id = %s",
         (coating_id,),
@@ -225,8 +233,7 @@ def coating_row(cur, coating_id):
         "gsm": float(row[3]) if row[3] is not None else None,
         "foil_id": row[4],
         "foil_um": float(row[5]) if row[5] is not None else None,
-        "foil_label": row[6],
-        "mixing_id": row[7],
+        "mixing_id": row[6],
     }
 
 

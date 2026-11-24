@@ -3,22 +3,21 @@
 --   gosu postgres psql -d bmac -v ON_ERROR_STOP=1 -f migrations/005_drying_calendering.sql
 -- (new databases get this from schemas/0000_schema.sql; renumber the file to the next free number)
 
--- Current collector foils (standard thicknesses). Used by the foil dropdown on the
+-- Current collector foils (standard thicknesses; the page builds the names). Used by the foil dropdown on the
 -- coating's process page; a foil that is no longer bought is set inactive, not deleted.
 CREATE TABLE IF NOT EXISTS tbl_foils (
     foil_id         TEXT PRIMARY KEY,                         -- e.g. AL-15
     material        TEXT NOT NULL CHECK (material IN ('Al', 'Cu')),
     thickness_um    NUMERIC NOT NULL CHECK (thickness_um > 0),
-    label           TEXT NOT NULL,
     active          BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-INSERT INTO tbl_foils (foil_id, material, thickness_um, label) VALUES
-    ('AL-15', 'Al', 15, 'Aluminium 15 µm'),
-    ('AL-12', 'Al', 12, 'Aluminium 12 µm'),
-    ('CU-12', 'Cu', 12, 'Copper 12 µm'),
-    ('CU-10', 'Cu', 10, 'Copper 10 µm'),
-    ('CU-8',  'Cu', 8,  'Copper 8 µm')
+INSERT INTO tbl_foils (foil_id, material, thickness_um) VALUES
+    ('AL-15', 'Al', 15),
+    ('AL-12', 'Al', 12),
+    ('CU-12', 'Cu', 12),
+    ('CU-10', 'Cu', 10),
+    ('CU-8',  'Cu', 8)
 ON CONFLICT (foil_id) DO NOTHING;
 
 -- The foil a coating is on, and the true (skeletal) density of a material, which

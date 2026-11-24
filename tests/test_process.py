@@ -370,3 +370,12 @@ def test_deleting_the_coating_removes_its_process_records(client, coating):
 def test_unknown_delete_kind_is_not_found(client):
     assert client.post("/process/nothing/1/delete").status_code == 404
     assert client.post("/process/drying/99999999/delete").status_code == 404
+
+
+def test_new_sql_is_plain_ascii():
+    """Docker databases can use SQL_ASCII, which cannot return non-ASCII text, so
+    the foil, drying and calendering SQL keeps to ASCII (names are built in code).
+    """
+    text = (ROOT / "migrations" / "005_drying_calendering.sql").read_text()
+    assert text.isascii()
+    assert "label" not in text
