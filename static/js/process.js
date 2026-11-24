@@ -3,11 +3,11 @@
 // page (same neon colours as graph.html). The rows are in #pdData (JSON).
 // Chart.js is loaded by base.html.
 (function () {
-    const COLOUR = {
-        material: '#00e5ff', coating: '#7c4dff', slp: '#00ff9d',
-        coincell: '#ff6ec7', mlp: '#ffb800', mixing: '#ff8a3d',
-    };
-    const METHOD_COLOUR = { hot_plate: COLOUR.mlp, floating_oven: COLOUR.material, vacuum_oven: COLOUR.slp };
+    // Blues carry the structure; amber is kept for the download button on the page.
+    // Drying methods are told apart by shape and by label as well as colour.
+    const BLUE = { main: '#4da3ff', soft: '#a9c8f0', slate: '#7d95bf' };
+    const METHOD_COLOUR = { hot_plate: BLUE.main, floating_oven: BLUE.soft, vacuum_oven: BLUE.slate };
+    const METHOD_SHAPE = { hot_plate: 'circle', floating_oven: 'triangle', vacuum_oven: 'rect' };
     const METHOD_NAME = { hot_plate: 'Hot plate', floating_oven: 'Floating oven', vacuum_oven: 'Vacuum oven' };
     const GRID = 'rgba(255,255,255,0.08)';
     const TICK = '#9aa6c7';
@@ -33,9 +33,9 @@
 
     const CAPTIONS = {
         mixing: 'Mixing energy of the slurry behind each coating (bars) and the mixer\'s peak power (line).',
-        drying: 'Drying temperature (bars, coloured by method) and time (line). A floating oven is set by web speed and zones, so it may have no single temperature.',
+        drying: 'Drying temperature (bars, method named under each coating) and time (line). A floating oven is set by web speed and zones, so it may have no single temperature.',
         calendering: 'Measured electrode thickness before and after calendering, with the roller gap that was set and the compression it gave.',
-        porosity: 'Each point is one coating, coloured by drying method. This shows what was recorded; it is not a fitted model.',
+        porosity: 'Each point is one coating; the shape and colour show the drying method (circle hot plate, triangle floating oven, square vacuum oven). This shows what was recorded; it is not a fitted model.',
     };
 
     const rows = JSON.parse(document.getElementById('pdData').textContent);
@@ -73,9 +73,9 @@
                 labels: data.map(label),
                 datasets: [
                     { type: 'bar', label: 'Mixing energy (kJ)', data: data.map(r => r.mix_energy_kj),
-                      backgroundColor: COLOUR.mixing, borderRadius: 6, order: 2, yAxisID: 'y' },
+                      backgroundColor: BLUE.main, borderRadius: 6, order: 2, yAxisID: 'y' },
                     { type: 'line', label: 'Peak power (W)', data: data.map(r => r.mix_peak_power_w),
-                      borderColor: COLOUR.mlp, backgroundColor: COLOUR.mlp, pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y2' },
+                      borderColor: BLUE.soft, backgroundColor: BLUE.soft, pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y2' },
                 ],
             },
             options: {
@@ -93,12 +93,12 @@
         if (!data.length) return 'No drying recorded yet. Open a coating and add drying.';
         draw('cDrying', {
             data: {
-                labels: data.map(label),
+                labels: data.map(r => [r.coating_id, METHOD_NAME[r.drying_method]]),
                 datasets: [
                     { type: 'bar', label: 'Set temperature (°C)', data: data.map(r => r.drying_setpoint_c),
-                      backgroundColor: data.map(r => METHOD_COLOUR[r.drying_method]), borderRadius: 6, order: 2, yAxisID: 'y' },
+                      backgroundColor: BLUE.main, borderRadius: 6, order: 2, yAxisID: 'y' },
                     { type: 'line', label: 'Time (min)', data: data.map(r => r.drying_duration_min),
-                      borderColor: COLOUR.coincell, backgroundColor: COLOUR.coincell, pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y2' },
+                      borderColor: BLUE.soft, backgroundColor: BLUE.soft, pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y2' },
                 ],
             },
             options: {
@@ -124,13 +124,13 @@
                 labels: data.map(label),
                 datasets: [
                     { type: 'bar', label: 'Thickness before (µm)', data: data.map(r => r.thickness_before_um),
-                      backgroundColor: COLOUR.material, borderRadius: 6, order: 3, yAxisID: 'y' },
+                      backgroundColor: BLUE.soft, borderRadius: 6, order: 3, yAxisID: 'y' },
                     { type: 'bar', label: 'Thickness after (µm)', data: data.map(r => r.thickness_after_um),
-                      backgroundColor: COLOUR.slp, borderRadius: 6, order: 3, yAxisID: 'y' },
+                      backgroundColor: BLUE.main, borderRadius: 6, order: 3, yAxisID: 'y' },
                     { type: 'line', label: 'Roller gap (µm)', data: data.map(r => r.calender_gap_um),
-                      borderColor: COLOUR.coincell, backgroundColor: COLOUR.coincell, pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y' },
+                      borderColor: '#ffffff', backgroundColor: '#ffffff', pointRadius: 4, borderWidth: 1.5, order: 1, yAxisID: 'y' },
                     { type: 'line', label: 'Compression (×)', data: data.map(r => r.compression_ratio),
-                      borderColor: COLOUR.mlp, backgroundColor: COLOUR.mlp, borderDash: [5, 4], pointRadius: 3, borderWidth: 1.4, order: 2, yAxisID: 'y2' },
+                      borderColor: BLUE.slate, backgroundColor: BLUE.slate, borderDash: [5, 4], pointRadius: 3, borderWidth: 1.4, order: 2, yAxisID: 'y2' },
                 ],
             },
             options: {
@@ -154,7 +154,7 @@
             data: { datasets: methods.map(m => ({
                 label: METHOD_NAME[m] || 'Drying not recorded',
                 data: data.filter(r => (r.drying_method || 'none') === m).map(r => ({ x: r[xKey], y: r[yKey], id: r.coating_id })),
-                backgroundColor: METHOD_COLOUR[m] || '#9aa6c7', borderColor: METHOD_COLOUR[m] || '#9aa6c7', pointRadius: 7, pointHoverRadius: 9,
+                backgroundColor: METHOD_COLOUR[m] || '#9aa6c7', borderColor: METHOD_COLOUR[m] || '#9aa6c7', pointStyle: METHOD_SHAPE[m] || 'crossRot', pointRadius: 8, pointHoverRadius: 10,
             })) },
             options: {
                 responsive: true, maintainAspectRatio: false,

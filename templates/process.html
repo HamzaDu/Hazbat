@@ -15,7 +15,7 @@
     <h2>Process route</h2>
     <div class="pf-row">
         {% if mix %}
-        <div class="pf-card" style="--c: #ff8a3d;">
+        <div class="pf-card">
             <div class="pf-tag">1 · SLURRY MIX</div>
             <div class="pf-big">{{ num(mix.energy_kj) }} <small>kJ</small></div>
             <div class="pf-sub">
@@ -40,7 +40,7 @@
         <div class="pf-arrow">&rarr;</div>
         {% if dryings %}
         {% set d = dryings[-1] %}
-        <div class="pf-card" style="--c: #f2a900;">
+        <div class="pf-card">
             <div class="pf-tag">2 · DRYING</div>
             <div class="pf-big" style="font-size: 20px;">{{ d.method_label }}</div>
             <div class="pf-sub">
@@ -61,7 +61,7 @@
         <div class="pf-arrow">&rarr;</div>
         {% if passes %}
         {% set last = passes[-1] %}
-        <div class="pf-card" style="--c: #f2a900;">
+        <div class="pf-card">
             <div class="pf-tag">3 · CALENDERING</div>
             <div class="pf-big" style="font-size: 20px;">{{ passes | length }} {{ 'pass' if passes | length == 1 else 'passes' }}</div>
             <div class="pf-sub">
@@ -79,7 +79,7 @@
         {% endif %}
         <div class="pf-arrow">&rarr;</div>
         {% if final.density is not none %}
-        <div class="pf-card" style="--c: #00ff9d;">
+        <div class="pf-card" style="--c: #f2a900;">
             <div class="pf-tag">RESULT · ELECTRODE</div>
             <div class="pf-big">{{ num(final.porosity, 0) }}<small> % porosity</small></div>
             <div class="pf-sub">{{ num(final.density, 2) }} g/cm³ electrode density<br>theoretical {{ num(theoretical_density, 2) }} g/cm³</div>

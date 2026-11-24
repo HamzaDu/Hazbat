@@ -478,7 +478,8 @@ def test_coating_page_shows_the_route_in_order(client, coating):
 @needs_database
 def test_process_page_has_the_guide_the_chart_data_and_the_script(client, coating):
     text = client.get("/process").text
-    assert "How this page is built" in text
+    assert "How it fits together" in text
+    assert "Download training dataset" in text
     assert text.index("1 · SLURRY MIX") < text.index("TRAINING SET")
     assert 'id="pdData"' in text
     assert "/static/js/process.js" in text
