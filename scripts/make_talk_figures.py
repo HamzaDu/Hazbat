@@ -528,11 +528,12 @@ def figure_severson():
     cells = ml_c1.load_cells("severson_2019")
     cells = cells[cells["cell_id"].str.startswith(SEVERSON_PREFIX)]
     table = ml_c1.training_table(cells.reset_index(drop=True))
-    result = ml_c1.train_and_score(table)
+    result = ml_c1.train_and_score(table, model_name=ml_c1.ELASTIC_NET)
     actual = np.exp(np.array(result["scatter"]["actual"]))
     predicted = np.exp(np.array(result["scatter"]["predicted"]))
     score = result["score"][result["model_name"]]
     baseline = result["score"]["Dummy"]
+    tree = result["score"][ml_c1.BOOSTED_TREE]
 
     low = float(min(actual.min(), predicted.min())) * 0.9
     high = float(max(actual.max(), predicted.max())) * 1.05
@@ -562,7 +563,8 @@ def figure_severson():
         "(leave one cell out)\n\n"
         f"{result['model_name']}\n"
         f"Mean error {score['percent_error']:.1f} %, R\u00b2 {score['r2']:.2f}\n"
-        f"Baseline (mean life): R\u00b2 {baseline['r2']:.2f}",
+        f"Baseline (mean life): R\u00b2 {baseline['r2']:.2f}\n"
+        f"Boosted tree, for comparison: R\u00b2 {tree['r2']:.2f}",
         ha="left",
         va="center",
         fontsize=LABEL_SIZE,

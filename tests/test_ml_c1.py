@@ -98,3 +98,17 @@ def test_other_cells_are_scored_without_training_on_them():
     assert len(scored) == 6
     assert (scored["predicted_life"] > 0).all()
     assert rho is not None
+
+
+def test_model_name_fixes_the_reported_model():
+    table = make_table()
+
+    forced_tree = ml_c1.train_and_score(table, FEATURES, model_name=ml_c1.BOOSTED_TREE)
+    forced_net = ml_c1.train_and_score(table, FEATURES, model_name=ml_c1.ELASTIC_NET)
+
+    assert forced_tree["model_name"] == ml_c1.BOOSTED_TREE
+    assert forced_net["model_name"] == ml_c1.ELASTIC_NET
+    # Both models are still scored, so the other one stays available as a comparison
+    assert set(forced_net["score"]) == {"Dummy", ml_c1.ELASTIC_NET, ml_c1.BOOSTED_TREE}
+    with pytest.raises(ValueError):
+        ml_c1.train_and_score(table, FEATURES, model_name="Dummy")

@@ -272,11 +272,12 @@ def scatter_points(actual, predicted):
 # --- Scoring --------------------------------------------------------------------
 
 
-def train_and_score(table, features=REDUCED_FEATURES):
+def train_and_score(table, features=REDUCED_FEATURES, model_name=None):
     """Score the models on a training_table() and return the shared result shape of
     services/model_registry.py, plus these keys: model_name (the one chosen), score
     (both models' held-out scores), planted, features_used. Raises ModelError when
-    there are fewer than MIN_CELLS cells.
+    there are fewer than MIN_CELLS cells. model_name (ELASTIC_NET or BOOSTED_TREE) fixes
+    the reported model; without it the lower held-out RMSE decides.
     """
     if len(table) < MIN_CELLS:
         raise ModelError(
@@ -300,7 +301,11 @@ def train_and_score(table, features=REDUCED_FEATURES):
         }
 
     chosen = ELASTIC_NET
-    if scores[BOOSTED_TREE]["rmse"] < scores[ELASTIC_NET]["rmse"]:
+    if model_name is not None:
+        if model_name not in (ELASTIC_NET, BOOSTED_TREE):
+            raise ValueError(f"Unknown model: {model_name}")
+        chosen = model_name
+    elif scores[BOOSTED_TREE]["rmse"] < scores[ELASTIC_NET]["rmse"]:
         chosen = BOOSTED_TREE
     importance = held_out_importance(chosen, features_matrix, y, groups)
     best = scores[chosen]

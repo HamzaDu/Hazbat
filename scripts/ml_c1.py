@@ -7,7 +7,7 @@
 # With --prefix SEV-B2 only the real Severson cells with that cell ID prefix are used
 # (load them first with scripts.load_severson); the BRAID-world scoring is skipped and
 # the figures get a "severson" name, so the synthetic ones are kept.
-#   python3 -m scripts.ml_c1 [--dry-run] [--prefix SEV-B2]
+#   python3 -m scripts.ml_c1 [--dry-run] [--prefix SEV-B2] [--model "Elastic net"]
 
 import argparse
 from pathlib import Path
@@ -94,6 +94,11 @@ def world_figure(scored, path):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--dry-run", action="store_true", help="do not record the run")
+    parser.add_argument(
+        "--model",
+        choices=(ml_c1.ELASTIC_NET, ml_c1.BOOSTED_TREE),
+        help="report this model instead of the one with the lower held-out RMSE",
+    )
     parser.add_argument("--prefix", help="use only cells whose ID starts with this")
     args = parser.parse_args(argv)
 
@@ -105,7 +110,7 @@ def main(argv=None):
     cells = cells.reset_index(drop=True)
     table = ml_c1.training_table(cells)
     print(f"{len(cells)} cells loaded, {len(table)} with a known cycle life.")
-    result = ml_c1.train_and_score(table)
+    result = ml_c1.train_and_score(table, model_name=args.model)
 
     for name, score in result["score"].items():
         print(

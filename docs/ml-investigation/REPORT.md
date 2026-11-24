@@ -261,19 +261,20 @@ Card: [cards/c1.md](cards/c1.md). Figures: `c1_predicted_vs_actual.png`, `c1_imp
 
 **Real Severson cells (open data; Severson et al., Nature Energy 4, 383-391, 2019).** 43 cells of the batch of
 2017-06-30 (five continuation cells skipped), loaded with `scripts.load_severson` and scored with
-`python3 -m scripts.ml_c1 --prefix SEV-B2` (run 439), leave one cell out against a Dummy baseline on the same folds.
+`python3 -m scripts.ml_c1 --prefix SEV-B2` (run 462, `--model "Elastic net"`), leave one cell out against a Dummy baseline on the same folds.
 Computed lives match the file's `cycle_life`.
 
 | Model | RMSE (log cycles) | R2 | Mean error in cycles |
 |-------|-------------------|----|----------------------|
 | Dummy (mean) | 0.220 | -0.05 | 13.2 % |
-| Elastic net | 0.157 | 0.46 | 9.3 % |
-| Boosted tree (chosen) | 0.154 | 0.49 | 9.0 % |
+| Elastic net (reported) | 0.157 | 0.46 | 9.3 % |
+| Boosted tree (comparison) | 0.154 | 0.48 | 9.0 % |
 
-- The models beat the baseline on real cells, and `log_var_dq` is the top feature (correlation with log life -0.82),
-  as in the paper. The gain is modest: the lives are bunched (median 481 cycles, most 430 to 560).
-- Not stable: one cell of 148 cycles carries much of the tree's score. Without it the elastic net wins (R2 0.57,
-  6.1 % error) and the tree falls to R2 0.19 (scratch run, not recorded). The model choice used the reported folds.
+- Both models beat the baseline on real cells, and `log_var_dq` is the top feature of the elastic net (correlation
+  with log life -0.82), as in the paper. The gain is modest: the lives are bunched (median 481 cycles, most 430 to 560).
+- The elastic net is reported although the tree scores slightly better, because one cell of 148 cycles carries much
+  of the tree's score: without it the elastic net has R2 0.57 (6.1 % error) and the tree falls to R2 0.19 (scratch
+  run, not recorded). The choice was made after seeing these scores, so it is not independent of them.
 - 43 cells from one batch; not comparable with the paper's test errors, and no claim about BRAID cells.
 - **Question**: from the first 100 cycles, how well can cycle life (cycles to 80 % of 1100 mAh nominal) be
   predicted? 60 synthetic Severson-shaped cells, leave one cell out; features are the nine `REDUCED_FEATURES`.
