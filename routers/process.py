@@ -28,7 +28,13 @@ from services.process import (
     record_coating,
     set_foil,
 )
-from services.process_dataset import COLUMNS, REQUIRED, build_dataset, to_csv
+from services.process_dataset import (
+    COLUMNS,
+    REQUIRED,
+    build_dataset,
+    stage_counts,
+    to_csv,
+)
 from services.records import detect_record_type, record_visible
 
 router = APIRouter()
@@ -87,7 +93,7 @@ def process_overview(request: Request, project: str = ""):
             "rows": rows,
             "project": project,
             "projects": visible_projects_for(allowed),
-            "complete": sum(1 for r in rows if r["complete"]),
+            "counts": stage_counts(rows),
             "required": REQUIRED,
             "columns": COLUMNS,
         },

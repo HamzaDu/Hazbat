@@ -473,3 +473,14 @@ def test_coating_page_shows_the_route_in_order(client, coating):
     text = client.get(page_url(coating)).text
     assert text.index("1 · SLURRY MIX") < text.index("2 · DRYING")
     assert text.index("2 · DRYING") < text.index("3 · CALENDERING")
+
+
+@needs_database
+def test_process_page_has_the_guide_the_chart_data_and_the_script(client, coating):
+    text = client.get("/process").text
+    assert "How this page is built" in text
+    assert text.index("1 · SLURRY MIX") < text.index("TRAINING SET")
+    assert 'id="pdData"' in text
+    assert "/static/js/process.js" in text
+    assert coating in text  # in the table and in the chart data
+    assert client.get("/static/js/process.js").status_code == 200

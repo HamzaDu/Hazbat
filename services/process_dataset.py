@@ -182,6 +182,20 @@ def build_dataset(allowed, project=None):
     return rows
 
 
+def stage_counts(rows) -> dict:
+    """How many of the rows have each step recorded, for the guide at the top of
+    the page.
+    """
+    return {
+        "total": len(rows),
+        "mix": sum(1 for r in rows if r["mix_energy_kj"] is not None),
+        "drying": sum(1 for r in rows if r["drying_method"]),
+        "calendering": sum(1 for r in rows if r["calender_passes"]),
+        "result": sum(1 for r in rows if r["porosity_pct"] is not None),
+        "complete": sum(1 for r in rows if r["complete"]),
+    }
+
+
 def to_csv(rows) -> str:
     """The rows as CSV text; None becomes an empty cell."""
     out = io.StringIO()
