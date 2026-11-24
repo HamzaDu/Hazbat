@@ -129,8 +129,13 @@
             {{ node(180, y, "", "Mixing", "Not set up", 'gap', '') }}
             {% endif %}
             {{ node(340, y, "COATED ELECTRODE", b.coating_id, (('%g'|format(b.gsm) ~ ' gsm') if b.gsm is not none else ''), 'ok', '#7c4dff', '/card/' ~ b.coating_id) }}
-            {{ node(500, y, "", "Drying", "No data source yet", 'gap', '') }}
-            {{ node(660, y, "", "Calendering", "No data source yet", 'gap', '') }}
+            {% if o.process %}
+            {{ node(500, y, "DRYING", b.drying or "Not recorded", (b.drying_detail or ''), 'ok' if b.drying else 'part', '#f2a900', '/coatings/' ~ b.coating_id ~ '/process') }}
+            {{ node(660, y, "CALENDERING", (b.passes ~ (' pass' if b.passes == 1 else ' passes')) if b.passes else "Not recorded", ((b.porosity ~ '% porosity') if b.porosity is not none else ''), 'ok' if b.passes else 'part', '#f2a900', '/coatings/' ~ b.coating_id ~ '/process') }}
+            {% else %}
+            {{ node(500, y, "", "Drying", "Not set up", 'gap', '') }}
+            {{ node(660, y, "", "Calendering", "Not set up", 'gap', '') }}
+            {% endif %}
             {% endif %}
             {% endfor %}
 
@@ -219,7 +224,7 @@
                 <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Receive</td><td class="ov-sub">Supplier, certificate of analysis</td></tr>
                 <tr><td><span class="ov-dot" style="{{ 'background:#1f7a4d' if o.mixing else 'border:1px solid #6b7686' }}"></span></td><td>Mix</td><td class="ov-sub">{{ "Stage energy, power, duration" if o.mixing else "Not set up in this database" }}</td></tr>
                 <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Coat</td><td class="ov-sub">Coat weight, porosity</td></tr>
-                <tr><td><span class="ov-dot" style="border:1px solid #6b7686"></span></td><td>Dry, calender</td><td class="ov-sub">Awaiting coater export</td></tr>
+                <tr><td><span class="ov-dot" style="{{ 'background:#1f7a4d' if c.dried and c.calendered else ('background:#f2a900' if c.dried or c.calendered else 'border:1px solid #6b7686') }}"></span></td><td>Dry, calender</td><td class="ov-sub">{% if o.process %}{{ c.dried }} of {{ c.coatings }} coatings dried, {{ c.calendered }} calendered{% else %}Not set up in this database{% endif %}</td></tr>
                 <tr><td><span class="ov-dot" style="background:#1f7a4d"></span></td><td>Assemble</td><td class="ov-sub">Electrolyte, date, operator</td></tr>
                 <tr><td><span class="ov-dot" style="background:#f2a900"></span></td><td>Formation</td><td class="ov-sub">Capacity on SLP and coin cells</td></tr>
                 <tr><td><span class="ov-dot" style="{{ 'background:#1f7a4d' if c.cells_with_cycling else 'border:1px solid #6b7686' }}"></span></td><td>Test</td><td class="ov-sub">{{ c.cells_with_cycling }} of {{ c.cells }} cells have cycling data</td></tr>

@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ coating.coating_id }} — Drying, calendering and porosity{% endblock %}
+{% block content %}
+{% macro num(value, places=1) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+<p class="muted"><a href="/card/{{ coating.coating_id }}">&larr; {{ coating.coating_id }} card</a></p>
+<h1>Drying, calendering and porosity — <span class="mono">{{ coating.coating_id }}</span></h1>
+<p class="muted">
+    Material {{ coating.material_id }} · mix {{ coating.mixing_id or "not linked" }} ·
+    coat weight {{ num(coating.gsm) }} g/m²
+</p>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<div class="result">
+    <h4 style="margin-top: 0;">Foil</h4>
+    <form method="post" action="/coatings/{{ coating.coating_id }}/foil" style="display: flex; gap: 12px; align-items: end; flex-wrap: wrap;">
+        <div>
+            <label for="foil_id">Collector foil</label>
+            <select id="foil_id" name="foil_id">
+                <option value="">Not recorded</option>
+                {% for material in ("Al", "Cu") %}
+                <optgroup label="{{ 'Aluminium' if material == 'Al' else 'Copper' }}">
+                    {% for foil in foils if foil.material == material %}
+                    <option value="{{ foil.foil_id }}" {% if foil.foil_id == coating.foil_id %}selected{% endif %}>{{ foil.label }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+        <button type="submit" style="margin: 0;">Save foil</button>
+    </form>
+</div>
+
+<div class="result">
+    <h4 style="margin-top: 0;">Drying</h4>
+    {% if dryings %}
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr style="background: #f5f8fc; text-align: left;">
+                <th style="padding: 8px;">Method</th><th style="padding: 8px;">Temp (°C)</th>
+                <th style="padding: 8px;">Time (min)</th><th style="padding: 8px;">Web speed (m/min)</th>
+                <th style="padding: 8px;">Zones (°C)</th><th style="padding: 8px;">Atmosphere</th>
+                <th style="padding: 8px;">By</th><th style="padding: 8px;">On</th><th style="padding: 8px;"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in dryings %}
+            <tr>
+                <td style="padding: 8px;">{{ d.method_label }}</td>
+                <td style="padding: 8px;">{{ num(d.setpoint_c, 0) }}</td>
+                <td style="padding: 8px;">{{ num(d.duration_min, 0) }}</td>
+                <td style="padding: 8px;">{{ num(d.web_speed_m_min, 2) }}</td>
+                <td style="padding: 8px;">{{ d.zone_temps_c or "—" }}</td>
+                <td style="padding: 8px;">{{ d.atmosphere or "—" }}</td>
+                <td style="padding: 8px;">{{ d.performed_by or "—" }}</td>
+                <td style="padding: 8px;">{{ d.performed_on or "—" }}</td>
+                <td style="padding: 8px;">
+                    <form method="post" action="/process/drying/{{ d.drying_id }}/delete" onsubmit="return confirm('Delete this drying record?');">
+                        <button type="submit" style="background: #c62828; margin: 0;">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No drying recorded yet.</p>
+    {% endif %}
+
+    <form method="post" action="/coatings/{{ coating.coating_id }}/drying" style="margin-top: 16px;">
+        <div class="form-grid">
+            <div>
+                <label for="method">Method</label>
+                <select id="method" name="method" required>
+                    {% for key, label in methods.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="setpoint_c">Set temperature (°C)</label>
+                <input type="number" id="setpoint_c" name="setpoint_c" min="0" max="400" step="any">
+            </div>
+            <div>
+                <label for="duration_min">Duration (min)</label>
+                <input type="number" id="duration_min" name="duration_min" min="0" step="any">
+            </div>
+            <div>
+                <label for="web_speed_m_min">Web speed (m/min, floating oven)</label>
+                <input type="number" id="web_speed_m_min" name="web_speed_m_min" min="0" step="any">
+            </div>
+            <div>
+                <label for="zone_temps_c">Zone temperatures (°C, floating oven)</label>
+                <input type="text" id="zone_temps_c" name="zone_temps_c" placeholder="80, 100, 120">
+            </div>
+            <div>
+                <label for="atmosphere">Atmosphere</label>
+                <input type="text" id="atmosphere" name="atmosphere" placeholder="air, vacuum">
+            </div>
+            <div>
+                <label for="performed_by">Performed by</label>
+                <input type="text" id="performed_by" name="performed_by" value="{{ full_name or '' }}">
+            </div>
+            <div>
+                <label for="performed_on">Date</label>
+                <input type="date" id="performed_on" name="performed_on">
+            </div>
+            <div class="field-wide">
+                <label for="drying_notes">Notes</label>
+                <textarea id="drying_notes" name="notes" rows="2"></textarea>
+            </div>
+        </div>
+        <button type="submit">Add drying</button>
+    </form>
+</div>
+
+<div class="result">
+    <h4 style="margin-top: 0;">Calendering</h4>
+    <p class="muted">
+        The roller gap is the setting; the measured thickness (electrode including foil) is the result.
+        Density and porosity are worked out from the measured thickness, the foil and the coat weight.
+        Theoretical density of the dried mix: {{ num(theoretical_density, 2) }} g/cm³.
+    </p>
+    {% if needs %}
+    <p class="muted">To get density and porosity, fill in: {{ needs | join("; ") }}.</p>
+    {% endif %}
+    {% if passes %}
+    <table style="width: 100%; border-collapse: collapse;">
+        <thead>
+            <tr style="background: #f5f8fc; text-align: left;">
+                <th style="padding: 8px;">Pass</th><th style="padding: 8px;">Gap (µm)</th>
+                <th style="padding: 8px;">Roll (°C)</th><th style="padding: 8px;">Thickness before → after (µm)</th>
+                <th style="padding: 8px;">Compression</th>
+                <th style="padding: 8px;">Density before → after (g/cm³)</th>
+                <th style="padding: 8px;">Porosity before → after (%)</th>
+                <th style="padding: 8px;">By</th><th style="padding: 8px;">On</th><th style="padding: 8px;"></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in passes %}
+            <tr>
+                <td style="padding: 8px;">{{ p.pass_no }}</td>
+                <td style="padding: 8px;">{{ num(p.gap_um, 0) }}</td>
+                <td style="padding: 8px;">{{ num(p.roll_temp_c, 0) }}</td>
+                <td style="padding: 8px;">{{ num(p.thickness_before_um, 0) }} → {{ num(p.thickness_after_um, 0) }}</td>
+                <td style="padding: 8px;">{{ num(p.compression, 2) }}</td>
+                <td style="padding: 8px;">{{ num(p.before_density, 2) }} → <strong>{{ num(p.after_density, 2) }}</strong></td>
+                <td style="padding: 8px;">{{ num(p.before_porosity, 0) }} → <strong>{{ num(p.after_porosity, 0) }}</strong></td>
+                <td style="padding: 8px;">{{ p.performed_by or "—" }}</td>
+                <td style="padding: 8px;">{{ p.performed_on or "—" }}</td>
+                <td style="padding: 8px;">
+                    <form method="post" action="/process/calendering/{{ p.calendering_id }}/delete" onsubmit="return confirm('Delete this pass?');">
+                        <button type="submit" style="background: #c62828; margin: 0;">Delete</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No calendering recorded yet.</p>
+    {% endif %}
+
+    <form method="post" action="/coatings/{{ coating.coating_id }}/calendering" style="margin-top: 16px;">
+        <div class="form-grid">
+            <div>
+                <label for="pass_no">Pass number</label>
+                <input type="number" id="pass_no" name="pass_no" min="1" step="1" placeholder="{{ next_pass }}">
+            </div>
+            <div>
+                <label for="gap_um">Roller gap (µm)</label>
+                <input type="number" id="gap_um" name="gap_um" min="0" step="any">
+            </div>
+            <div>
+                <label for="roll_temp_c">Roll temperature (°C)</label>
+                <input type="number" id="roll_temp_c" name="roll_temp_c" min="0" max="300" step="any">
+            </div>
+            <div>
+                <label for="thickness_before_um">Thickness before (µm, with foil)</label>
+                <input type="number" id="thickness_before_um" name="thickness_before_um" min="0" step="any">
+            </div>
+            <div>
+                <label for="thickness_after_um">Thickness after (µm, with foil)</label>
+                <input type="number" id="thickness_after_um" name="thickness_after_um" min="0" step="any">
+            </div>
+            <div>
+                <label for="calendering_by">Performed by</label>
+                <input type="text" id="calendering_by" name="performed_by" value="{{ full_name or '' }}">
+            </div>
+            <div>
+                <label for="calendering_on">Date</label>
+                <input type="date" id="calendering_on" name="performed_on">
+            </div>
+            <div class="field-wide">
+                <label for="calendering_notes">Notes</label>
+                <textarea id="calendering_notes" name="notes" rows="2"></textarea>
+            </div>
+        </div>
+        <button type="submit">Add calendering pass</button>
+    </form>
+</div>
+{% endblock %}

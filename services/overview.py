@@ -6,6 +6,7 @@ tables do not exist yet, those parts show as "not recorded".
 """
 
 from services.lineage import build_lineage
+from services.process import METHODS, build_process
 
 RECENT_CELLS = 10
 
@@ -23,6 +24,15 @@ CELLS_SQL = (
 
 def has_mixing(cur) -> bool:
     cur.execute("SELECT to_regclass('tbl_mixing_run') IS NOT NULL")
+    return cur.fetchone()[0]
+
+
+def has_process(cur) -> bool:
+    """True if the drying and calendering tables exist."""
+    cur.execute(
+        "SELECT to_regclass('tbl_drying') IS NOT NULL "
+        "AND to_regclass('tbl_calendering') IS NOT NULL"
+    )
     return cur.fetchone()[0]
 
 
@@ -53,8 +63,31 @@ def one_count(cur, sql, params):
     return cur.fetchone()[0]
 
 
-def coating_step(cur, coating_id, mixing):
-    """One electrode branch: material, mix and coating (None if no coating)."""
+def process_summary(cur, coating_id):
+    """Latest drying (method, set temperature; None if none) and number of
+    calendering passes.
+    """
+    cur.execute(
+        "SELECT method, setpoint_c FROM tbl_drying WHERE coating_id = %s "
+        "ORDER BY performed_on DESC NULLS LAST, drying_id DESC LIMIT 1",
+        (coating_id,),
+    )
+    row = cur.fetchone()
+    drying = detail = None
+    if row:
+        drying = METHODS[row[0]]
+        if row[1] is not None:
+            detail = f"{float(row[1]):g} °C"
+    cur.execute(
+        "SELECT COUNT(*) FROM tbl_calendering WHERE coating_id = %s", (coating_id,)
+    )
+    return drying, detail, cur.fetchone()[0]
+
+
+def coating_step(cur, coating_id, mixing, process=False):
+    """One electrode branch: material, mix and coating (None if no coating).
+    With process, also its latest drying and number of calendering passes.
+    """
     if not coating_id:
         return None
     if mixing:
@@ -83,15 +116,28 @@ def coating_step(cur, coating_id, mixing):
             "chemistry": None,
             "mixing_id": None,
             "energy_kj": None,
+            "drying": None,
+            "drying_detail": None,
+            "passes": 0,
+            "porosity": None,
         }
-    return {
+    step = {
         "coating_id": row[0],
         "gsm": float(row[1]) if row[1] is not None else None,
         "material_id": row[2],
         "chemistry": row[3],
         "mixing_id": row[4],
         "energy_kj": round(float(row[5]), 1) if row[5] is not None else None,
+        "drying": None,
+        "drying_detail": None,
+        "passes": 0,
+        "porosity": None,
     }
+    if process:
+        step["drying"], step["drying_detail"], step["passes"] = process_summary(
+            cur, coating_id
+        )
+    return step
 
 
 def mixing_stages(cur, featured):
@@ -127,6 +173,31 @@ def mixing_stages(cur, featured):
     }
 
 
+def last_porosity(coating_id):
+    """Porosity (%) after the last calendering pass, None if not known."""
+    page = build_process(coating_id)
+    if not page or not page["passes"]:
+        return None
+    value = page["passes"][-1]["after_porosity"]
+    return round(value) if value is not None else None
+
+
+def process_counts(cur, where, params):
+    """(coatings with a drying record, coatings with a calendering pass)
+    in the chosen scope.
+    """
+    counts = []
+    for table in ("tbl_drying", "tbl_calendering"):  # fixed names
+        cur.execute(
+            "SELECT COUNT(*) FROM tbl_coating c WHERE EXISTS "
+            f"(SELECT 1 FROM {table} t WHERE t.coating_id = c.coating_id)"
+            + (where.replace(" WHERE ", " AND ") if where else ""),
+            params,
+        )
+        counts.append(cur.fetchone()[0])
+    return counts[0], counts[1]
+
+
 def branch_linked(step, mixing):
     """True if the branch has its material, and its mix where mixing exists."""
     return bool(step and step["material_id"] and (step["mixing_id"] or not mixing))
@@ -140,6 +211,7 @@ def build_overview(cur, allowed, project=None):
     if project and project not in projects:
         project = None  # ignore a project the user may not see
     mixing = has_mixing(cur)
+    process = has_process(cur)
     where, params = scope_clause(allowed, project)
 
     coatings = one_count(cur, f"SELECT COUNT(*) FROM tbl_coating{where}", params)
@@ -187,8 +259,8 @@ def build_overview(cur, allowed, project=None):
 
     genealogy = []
     for cell_id, cell_type, cell_project, _date, cat, an in recent:
-        cathode = coating_step(cur, cat, mixing)
-        anode = coating_step(cur, an, mixing)
+        cathode = coating_step(cur, cat, mixing, process)
+        anode = coating_step(cur, an, mixing, process)
         branches = [b for b in (cathode, anode) if b]
         genealogy.append(
             {
@@ -218,6 +290,10 @@ def build_overview(cur, allowed, project=None):
         ]
         featured["energy_kj"] = round(sum(kj), 1) if kj else None
         featured["stages"] = mixing_stages(cur, featured) if mixing else None
+        if process:
+            for branch in (featured["cathode"], featured["anode"]):
+                if branch:
+                    branch["porosity"] = last_porosity(branch["coating_id"])
 
     cur.execute(
         f"SELECT COUNT(*) FROM ({CELLS_SQL}) c{where}"
@@ -266,9 +342,36 @@ def build_overview(cur, allowed, project=None):
         open_items.append(
             ("none", "Mixing is not set up in this database yet.", None, None)
         )
-    open_items.append(
-        ("none", "Drying and calendering have no data source yet.", None, None)
-    )
+    dried = calendered = None
+    if process:
+        dried, calendered = process_counts(cur, where, params)
+        if coatings and dried < coatings:
+            open_items.append(
+                (
+                    "warn",
+                    f"{coatings - dried} coating(s) have no drying record.",
+                    None,
+                    None,
+                )
+            )
+        if coatings and calendered < coatings:
+            open_items.append(
+                (
+                    "warn",
+                    f"{coatings - calendered} coating(s) have no calendering pass.",
+                    None,
+                    None,
+                )
+            )
+    else:
+        open_items.append(
+            (
+                "none",
+                "Drying and calendering are not set up in this database yet.",
+                None,
+                None,
+            )
+        )
     if total_cells:
         open_items.append(
             ("warn", "End-of-life passport fields are placeholders.", None, None)
@@ -278,6 +381,7 @@ def build_overview(cur, allowed, project=None):
         "projects": projects,
         "project": project,
         "mixing": mixing,
+        "process": process,
         "counts": {
             "materials": materials,
             "mixes": mixes,
@@ -286,6 +390,8 @@ def build_overview(cur, allowed, project=None):
             "cells_by_type": n_cells,
             "cells_with_cycling": cells_with_cycling,
             "traced": traced,
+            "dried": dried,
+            "calendered": calendered,
         },
         "energy_kj": energy_kj,
         "genealogy": genealogy,

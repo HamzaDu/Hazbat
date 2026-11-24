@@ -11,6 +11,9 @@
     <label>Supplier</label>
     <input type="text" name="supplier" value="{{ material.supplier }}" required>
 
+    <label>True density (g/cm³, optional)</label>
+    <input type="text" name="true_density_g_cm3" value="{{ material.true_density_g_cm3 if material.true_density_g_cm3 is not none else '' }}" placeholder="e.g. 4.75">
+
     <button type="submit">Save Changes</button>
 </form>
 
