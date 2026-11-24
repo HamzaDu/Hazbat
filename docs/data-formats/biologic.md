@@ -30,12 +30,22 @@ Checked with `scripts.mpr_inspect`:
 | `half cycle` | uint32 |
 
 Differences from the usual columns:
-- There is **no `cycle number`**, **no `I/mA`** and **no `mode`**. Derive the cycle from `half cycle`
-  (cycle = half cycle // 2 + 1, to be confirmed against the direction of current) and the current from
-  `control/V/mA` when the control mode is current (GCPL).
+- There is **no `cycle number`**, **no `I/mA`** and **no `mode`**. Derive the cycle by pairing half
+  cycles (see "Pairing half cycles into cycles" below), not from the half cycle number alone, and the current
+  from `control/V/mA` when the control mode is current (GCPL).
 - Charge and discharge capacity are in one signed column, `Q charge/discharge/mA.h`. Assume it is cumulative
   within a half cycle, so take the last value of each half cycle (to be confirmed).
 - See REPORT_REAL.md (internal).
+
+## Pairing half cycles into cycles
+Pair half cycles with `group_full_cycles` (`services/cycling.py`): each charge, followed by the discharge
+after it, is one cycle. Do **not** use `cycle = half cycle // 2 + 1`. It happens to give the right answer for a
+file that starts on a charge and whose half cycles strictly alternate, but it fails when:
+- the file starts on a discharge (for example a cathode half cell), which shifts every cycle by one half;
+- a half cycle is missing or dropped (`read_half_cycles` leaves out rests of 0.01 mAh or less), which flips the
+  parity of every later half cycle.
+The direction of each half cycle comes from the sign of its capacity change (current is positive on charge and
+negative on discharge), so the pairing follows what the cell did rather than a counter.
 
 ## Settings module and per-cycle values
 - The settings module (`shortname` starts `VMP Set`) is plain 8-bit text, not UTF-16. Text fields are one
@@ -45,9 +55,10 @@ Differences from the usual columns:
   look like text, so another EC-Lab version degrades to None instead of garbage.
 - The current is in `control/V/mA` (a signed value in mA: positive on charge, negative on discharge). It is
   only a current when the technique is galvanostatic.
-- `half cycle` pairs into cycles exactly as `group_full_cycles` does: a charge then the discharge after it.
-  `Q charge/discharge/mA.h` is signed and restarts at 0 in each half cycle, so the half cycle's capacity is
+- `Q charge/discharge/mA.h` is signed and restarts at 0 in each half cycle, so the half cycle's capacity is
   the absolute change.
+- Rest rows (zero current, `control/V/mA` = 0) sit at the end of a step. The voltage relaxes there with no
+  capacity change, so a voltage against capacity plot shows a spurious vertical line unless they are left out.
 - A short test can end in a charge with no discharge; that last cycle is kept in `tbl_cycle_summary` with
   `passed_gate = FALSE`.
 - Extra per-cycle columns: energy = integral of `Ewe/V` over capacity (mWh); mean voltage = energy / capacity;
