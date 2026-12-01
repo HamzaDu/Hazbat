@@ -51,6 +51,7 @@ NOTE_SIZE = 14
 BLUE = "#2a78d6"
 ORANGE = "#eb6834"
 AQUA = "#1baf7a"
+VIOLET = "#7b61c9"  # fourth series (not in the validated palette)
 INK = "#0b0b0b"
 MUTED = "#52514e"
 GRID = "#e3e2de"
@@ -245,23 +246,44 @@ def defect_coatings():
 
 
 def figure_u1():
+    return draw_u1("2_u1_edge_vs_forest", with_features=False)
+
+
+def figure_u1_features():
+    """A copy of the U1 figure with the Isolation Forest on per-scan features added."""
+    return draw_u1("2b_u1_edge_vs_forest_features", with_features=True)
+
+
+def draw_u1(name, with_features):
     conn = read_only_connection()
     try:
         scans = ml_u1.load_scans(conn, SYNTHETIC_COATINGS)
     finally:
         conn.close()
-    result = ml_u1.analyse_scans(scans, defect_coatings())
+    answer_key = defect_coatings()
+    result = ml_u1.analyse_scans(scans, answer_key)
     gauges = result["score"]["gauges"]
-    series = (
+    series = []
+    for label, key, colour in (
         ("Edge vs centre statistic", "auc_edge_statistic", BLUE),
         ("Isolation Forest, within scan", "auc_within_forest", ORANGE),
         ("Isolation Forest, pooled", "auc_pooled_forest", AQUA),
-    )
-    width = 0.26
+    ):
+        series.append((label, [gauges["wet"][key], gauges["dry"][key]], colour))
+    if with_features:
+        found = ml_u1.feature_forest_scores(scans, set(answer_key))
+        series.append(
+            (
+                "Isolation Forest, per-scan features",
+                [found["wet"]["auc"], found["dry"]["auc"]],
+                VIOLET,
+            )
+        )
+    width = 0.26 if len(series) == 3 else 0.2
     fig, ax = new_figure()
-    for index, (label, key, colour) in enumerate(series):
-        offsets = np.arange(2) + (index - 1) * (width + 0.02)
-        values = [gauges["wet"][key], gauges["dry"][key]]
+    for index, (label, values, colour) in enumerate(series):
+        shift = index - (len(series) - 1) / 2
+        offsets = np.arange(2) + shift * (width + 0.02)
         bars = ax.bar(
             offsets, values, width=width, color=colour, label=label, linewidth=0
         )
@@ -296,12 +318,13 @@ def figure_u1():
     fig.legend(
         *ax.get_legend_handles_labels(),
         loc="lower center",
-        ncol=3,
+        ncol=len(series) if len(series) == 3 else 2,
         frameon=False,
         bbox_to_anchor=(0.45, 0.01),
     )
-    fig.subplots_adjust(left=0.09, right=0.98, top=0.96, bottom=0.17)
-    return save(fig, "2_u1_edge_vs_forest")
+    bottom = 0.17 if len(series) == 3 else 0.22
+    fig.subplots_adjust(left=0.09, right=0.98, top=0.96, bottom=bottom)
+    return save(fig, name)
 
 
 # --- 3. U2: wet against dry, one line per coating ---------------------------------
@@ -595,7 +618,7 @@ def main(argv=None):
     parser.add_argument(
         "--only",
         nargs="+",
-        choices=("heatmap", "u1", "u2", "u3", "c1", "severson"),
+        choices=("heatmap", "u1", "u1features", "u2", "u3", "c1", "severson"),
         help="make only these figures",
     )
     parser.add_argument(
@@ -610,6 +633,7 @@ def main(argv=None):
     makers = {
         "heatmap": figure_heatmap,
         "u1": figure_u1,
+        "u1features": figure_u1_features,
         "u2": figure_u2,
         "u3": lambda: figure_u3(args.refresh_curve),
         "c1": figure_c1,

@@ -14,6 +14,10 @@ Two detectors, neither needs labels:
   b) Control chart: the lane average against the file's own intervention and alarm
      limits (tbl_coating_scan_lane).
 
+A third detector, added later and kept apart from the two above (nothing in
+analyse_scans() changes): c) Isolation Forest on a few engineered numbers per scan, see
+feature_forest_scores().
+
 No web code and no database: scans arrive as dicts (see load_scans for the database
 read, which only selects).
 """
@@ -31,6 +35,8 @@ EDGE_Z = 3.0  # robust z above the pool for the edge detector
 N_TREES = 100
 SEED = 0
 RANDOM_REPEATS = 200
+FEATURE_NAMES = ("edge_excess", "profile_cv", "md_drift", "out_of_limit_share")
+MIN_FEATURE_POOL = 8  # scans of other coatings needed to fit the feature forest
 
 
 LOG = logging.getLogger(__name__)
@@ -428,6 +434,96 @@ def score_scans(per_scan, defect_coatings):
     if not block["gauges"]:
         raise ModelError("No gauge has enough scans to build the pooled detector.")
     return block
+
+
+# --- Isolation Forest on per-scan features ---------------------------------------
+
+
+def scan_features(scan):
+    """One dict of engineered numbers for a scan (raises ModelError if it has too few
+    usable traverses):
+      edge_excess        the edge statistic (edge level against centre level, %)
+      profile_cv         variation of the scan's mean shape across the web (%)
+      md_drift           change of the traverse level from the first to the last third
+                         of the usable traverses, along the web (%)
+      out_of_limit_share share of usable traverses outside the intervention limits
+    """
+    shapes, rows, cd = shape_table(scan)
+    if len(rows) < MIN_TRAVERSES:
+        raise ModelError(
+            f"Scan {scan['scan_id']} has {len(rows)} usable traverses; "
+            f"at least {MIN_TRAVERSES} are needed."
+        )
+    mean_shape = shapes.mean(axis=0)
+    all_cd = scan["cd_mm"]
+    inside = (all_cd >= scan["coated_start_mm"]) & (all_cd <= scan["coated_end_mm"])
+    net = scan["profiles"][rows][:, inside] - scan["foil_level"]
+    level = np.nanmean(net, axis=1)
+    third = max(len(level) // 3, 1)
+    drift = 100.0 * (level[-third:].mean() / level[:third].mean() - 1.0)
+    over, _ = control_flags(scan["lane_average"][rows], scan["limits"])
+    return {
+        "edge_excess": edge_statistic(shapes, cd),
+        "profile_cv": float(100.0 * mean_shape.std() / mean_shape.mean()),
+        "md_drift": float(drift),
+        "out_of_limit_share": float(over.mean()),
+    }
+
+
+def feature_forest_scores(scans, defect_coatings):
+    """Isolation Forest on the scan_features() of each scan, scored like the others.
+
+    One row per scan. For each scan the forest is fitted on the scans of the OTHER
+    coatings with the same gauge (the same leave-one-coating-out idea as the pooled
+    forest) and the scan's score is how anomalous its row is (higher = more
+    anomalous). No scaling: the forest splits each feature between its own minimum
+    and maximum, so units do not matter. Same forest settings as the other detectors.
+    Returns {gauge: {"auc", "scans", "defect_scans", "scores", "labels",
+    "coatings"}}; a gauge with too few scans is left out. defect_coatings is the
+    answer key and is only used to score the ranking.
+    """
+    found = []
+    for scan in scans:
+        try:
+            features = scan_features(scan)
+        except ModelError:
+            continue
+        row = []
+        for name in FEATURE_NAMES:
+            row.append(features[name])
+        if np.isfinite(row).all():
+            found.append((scan["coating_id"], scan["gauge"], row))
+    result = {}
+    for gauge in ("wet", "dry"):
+        items = []
+        for item in found:
+            if item[1] == gauge:
+                items.append(item)
+        matrix = np.array([item[2] for item in items], dtype=float)
+        scores = []
+        for index, item in enumerate(items):
+            other = []
+            for position, candidate in enumerate(items):
+                if candidate[0] != item[0]:
+                    other.append(position)
+            if len(other) < MIN_FEATURE_POOL:
+                break
+            model = make_forest().fit(matrix[other])
+            scores.append(float(-model.score_samples(matrix[index : index + 1])[0]))
+        if len(items) == 0 or len(scores) < len(items):
+            continue
+        labels = []
+        for item in items:
+            labels.append(item[0] in defect_coatings)
+        result[gauge] = {
+            "auc": ranked_auc(labels, scores),
+            "scans": len(items),
+            "defect_scans": int(sum(labels)),
+            "scores": scores,
+            "labels": labels,
+            "coatings": [item[0] for item in items],
+        }
+    return result
 
 
 # --- Shared result shape ---------------------------------------------------------

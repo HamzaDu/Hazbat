@@ -148,3 +148,30 @@ def test_scans_without_a_coated_region_or_foil_level_are_skipped(caplog):
     with caplog.at_level("WARNING"):
         assert load_scans(conn, "T-%") == []
     assert "Skipped 2" in caplog.text
+
+
+def test_feature_forest_ranks_edge_defect_scans_above_the_rest():
+    from services.ml_u1 import feature_forest_scores, scan_features
+
+    scans = make_world()
+
+    scores = feature_forest_scores(scans, {"T-3", "T-7"})
+
+    assert list(scores) == ["dry"]  # the invented world has no wet scans
+    block = scores["dry"]
+    assert block["scans"] == 10 and block["defect_scans"] == 2
+    assert block["auc"] > 0.9
+    # The features themselves: the lifted edge shows up in edge_excess
+    lifted = scan_features(scans[3])
+    plain = scan_features(scans[0])
+    assert lifted["edge_excess"] > plain["edge_excess"] + 5
+    assert plain["out_of_limit_share"] == 0.0
+
+
+def test_feature_forest_leaves_out_a_gauge_with_too_few_scans():
+    from services.ml_u1 import feature_forest_scores
+
+    # Five scans leave 4 other coatings for each, fewer than the pool needs
+    scans = make_world()[:5]
+
+    assert feature_forest_scores(scans, {"T-3"}) == {}
