@@ -401,6 +401,13 @@ psql "$DATABASE_URL" -f migrations/001_material_coa.sql       # existing databas
 ```
 Files are stored in `uploads/coa/<material_id>/` (git-ignored, include it in backups). COAs need a login to view.
 
+### Drying, calendering and porosity
+Each coating card links to **Drying, calendering & porosity**. Choose the collector foil from the list (Al 15 and 12 µm, Cu 12, 10 and 8 µm), record drying (hot plate, floating oven or vacuum oven) and each calendering pass with the roller gap and the measured thickness. Electrode density and porosity are worked out, not typed in: density = coat weight ÷ (measured thickness − foil), and porosity = 1 − density ÷ theoretical density, where the theoretical density comes from the linked mixing run's ingredients (solvent left out) and each material's **true density**, set on the material's Edit page. Anything missing is listed on the page instead of guessed. Existing databases need the new tables once, then a restart:
+
+```bash
+gosu postgres psql -d bmac -v ON_ERROR_STOP=1 -f migrations/005_drying_calendering.sql
+```
+
 ### Traceability graph
 A full `vis.js` force-directed network of every record and their relationships. Clicking any node highlights its complete upstream (ancestors) and downstream (descendants) path with a pulsing edge animation, and opens a quick-view side panel showing key fields, and QR code.
 

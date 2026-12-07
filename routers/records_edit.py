@@ -18,6 +18,22 @@ from services.records import record_visible
 router = APIRouter()
 
 
+def parse_true_density(text: str):
+    """(density, None) from the form text, blank = (None, None), or
+    (None, error message).
+    """
+    text = text.strip()
+    if not text:
+        return None, None
+    try:
+        density = float(text)
+    except ValueError:
+        return None, "True density must be a number."
+    if not 0 < density < 30:
+        return None, "True density must be between 0 and 30 g/cm³."
+    return density, None
+
+
 # --- Materials ---------------------------------------------------------------
 
 
@@ -32,7 +48,7 @@ def edit_material_form(request: Request, material_id: str):
     cur = conn.cursor()
     cur.execute(
         "SELECT material_id, chemistry, supplier, date_received, quantity_kg, "
-        "location, availability "
+        "location, availability, true_density_g_cm3 "
         "FROM tbl_materials WHERE material_id = %s",
         (material_id,),
     )
@@ -51,6 +67,7 @@ def edit_material_form(request: Request, material_id: str):
         "quantity_kg",
         "location",
         "availability",
+        "true_density_g_cm3",
     ]
     material = dict(zip(columns, row, strict=True))
     return templates.TemplateResponse(
@@ -64,8 +81,9 @@ def submit_edit_material(
     material_id: str,
     chemistry: str = Form(...),
     supplier: str = Form(...),
+    true_density_g_cm3: str = Form(""),
 ):
-    """Save a material's new chemistry and supplier."""
+    """Save a material's new chemistry, supplier and true density."""
     redirect = require_login(request)
     if redirect:
         return redirect
@@ -75,16 +93,19 @@ def submit_edit_material(
     error = None
     success = None
 
+    density, density_error = parse_true_density(true_density_g_cm3)
     if not chemistry or not supplier:
-        error = "All fields are required."
+        error = "Chemistry and supplier are required."
+    elif density_error:
+        error = density_error
     else:
         conn = get_connection()
         cur = conn.cursor()
         try:
             cur.execute(
-                "UPDATE tbl_materials SET chemistry = %s, supplier = %s "
-                "WHERE material_id = %s",
-                (chemistry, supplier, material_id),
+                "UPDATE tbl_materials SET chemistry = %s, supplier = %s, "
+                "true_density_g_cm3 = %s WHERE material_id = %s",
+                (chemistry, supplier, density, material_id),
             )
             conn.commit()
             success = "Material updated."
@@ -98,6 +119,7 @@ def submit_edit_material(
         "material_id": material_id,
         "chemistry": chemistry,
         "supplier": supplier,
+        "true_density_g_cm3": true_density_g_cm3,
     }
     return templates.TemplateResponse(
         request,

@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% block title %}Process — BMAC{% endblock %}
+{% block content %}
+{#- Charts are drawn by static/js/process.js from the rows below, in the style of the mixing page. -#}
+{% macro num(value, places=1) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+{% include "_process_flow_css.html" %}
+<style>
+    /* The dark canvas, as on the mixing page and the traceability graph */
+    .mx-dark { position: relative; background: #0a0e1a; border-radius: 14px; color: #e8e8f0; box-shadow: 0 4px 20px rgba(0,0,0,0.3); padding: 14px 16px 16px; margin-top: 20px; }
+    .mx-tabs { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .mx-tab { margin: 0; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(255,255,255,0.06); color: #9aa6c7; border: 1px solid rgba(255,255,255,0.12); }
+    .mx-tab:hover { background: rgba(255,255,255,0.12); color: #fff; }
+    .mx-tab.active { background: rgba(77,163,255,0.16); color: #7dbbff; border-color: #4da3ff; }
+    .mx-view { position: relative; height: 420px; margin-bottom: 34px; }
+    .pf-card { min-width: 140px; flex-basis: 140px; }
+    .mx-view[hidden] { display: none; }
+    .mx-view canvas { max-width: 100%; }
+    .mx-caption { font-size: 12px; color: #9aa6c7; margin: 8px 0 0; padding-right: 170px; }
+    .mx-empty { position: absolute; inset: 70px 0 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #9aa6c7; font-size: 15px; padding: 0 40px; }
+    .mx-empty[hidden] { display: none; }
+    .mx-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.08); color: #e8e8f0; margin-right: 6px; }
+    .mx-chip.good { background: rgba(0,255,157,0.15); color: #00ff9d; }
+    .mx-pick { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; color: #9aa6c7; }
+    .mx-pick select { margin: 0; width: auto; padding: 5px 8px; background: #141b30; color: #e8e8f0; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; }
+    .mx-model { height: auto; min-height: 420px; }
+    .pm-btn { margin: 0; width: auto; padding: 6px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #f2a900; color: #0b1d3a; border: 0; cursor: pointer; }
+    .pm-btn[disabled] { opacity: .6; cursor: wait; }
+    .pm-verdict { font-size: 14px; color: #e8e8f0; margin: 6px 0 10px; }
+    .pm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+    .pm-chart { position: relative; height: 300px; }
+    .pm-whatif { margin-top: 16px; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 12px; }
+    .pm-whatif h4 { margin: 0 0 8px; color: #a9c8f0; }
+    .pm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; margin-bottom: 10px; }
+    .pm-fields label { display: block; font-size: 12px; color: #9aa6c7; margin: 0; }
+    .pm-fields input { margin: 2px 0 0; width: 100%; padding: 5px 8px; background: #141b30; color: #e8e8f0; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px; }
+    .pm-answer { margin-left: 12px; font-size: 15px; font-weight: 700; color: #7dbbff; }
+    .pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .pd-table th { background: #f5f8fc; text-align: left; padding: 8px; border-bottom: 2px solid #ccc; white-space: nowrap; }
+    .pd-table td { padding: 8px; border-bottom: 1px solid #eee; white-space: nowrap; }
+    .pd-ok { color: #14305d; font-weight: 700; }
+    .pd-miss { color: #5a6472; }
+    .pd-scroll { overflow-x: auto; }
+</style>
+<p class="muted"><a href="/">&larr; Home</a></p>
+
+<section class="pf pf-hero" aria-label="Process data: from slurry to electrode">
+    <h1>Slurry to electrode, Process Flow</h1>
+    <p>Every mixing, drying and calendering step linked to its coating, with density and porosity calculated from what was measured, ready to export for model training.</p>
+    <a class="pf-cta" href="/process/dataset.csv{% if project %}?project={{ project | urlencode }}{% endif %}" download>Download training dataset (CSV)</a>
+    <span class="pf-cta-note">{{ counts.complete }} of {{ counts.total }} coatings complete</span>
+
+    <h2 style="margin-top: 26px;">How it fits together</h2>
+    <div class="pf-row">
+        <div class="pf-card">
+            <div class="pf-tag">1 · SLURRY MIX</div>
+            <div class="pf-big">{{ counts.mix }}<small> of {{ counts.total }}</small></div>
+            <div class="pf-sub">Energy, stages, power and what went in. <a href="/mixing">Mixing</a></div>
+        </div>
+        <div class="pf-arrow">&rarr;</div>
+        <div class="pf-card">
+            <div class="pf-tag">2 · DRYING</div>
+            <div class="pf-big">{{ counts.drying }}<small> of {{ counts.total }}</small></div>
+            <div class="pf-sub">Hot plate, floating oven or vacuum oven: temperature, time, web speed.</div>
+        </div>
+        <div class="pf-arrow">&rarr;</div>
+        <div class="pf-card">
+            <div class="pf-tag">3 · CALENDERING</div>
+            <div class="pf-big">{{ counts.calendering }}<small> of {{ counts.total }}</small></div>
+            <div class="pf-sub">Roller gap and the measured thickness before and after.</div>
+        </div>
+        <div class="pf-arrow">&rarr;</div>
+        <div class="pf-card">
+            <div class="pf-tag">4 · ELECTRODE RESULT</div>
+            <div class="pf-big">{{ counts.result }}<small> of {{ counts.total }}</small></div>
+            <div class="pf-sub">Density and porosity, worked out from what was measured.</div>
+        </div>
+        <div class="pf-arrow">&rarr;</div>
+        <div class="pf-card" style="--c: #f2a900;">
+            <div class="pf-tag">5 · TRAINING SET</div>
+            <div class="pf-big">{{ counts.complete }}<small> complete</small></div>
+            <div class="pf-sub">One row per coating, as a CSV.</div>
+        </div>
+    </div>
+    <p class="pf-note">A coating is complete when it has mix energy, a drying method, a calender gap and a porosity. A blank means it was not recorded; nothing is estimated.</p>
+</section>
+
+<form method="get" action="/process" style="display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 18px;">
+    <div>
+        <label for="project">Project</label>
+        <select id="project" name="project" onchange="this.form.submit()">
+            <option value="">All my projects</option>
+            {% for name in projects %}<option value="{{ name }}" {% if name == project %}selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+    </div>
+</form>
+
+<!-- Charts: dark canvas like the mixing page -->
+<div class="mx-dark">
+    <div class="mx-tabs" role="tablist" aria-label="Views">
+        <button type="button" class="mx-tab active" data-view="mixing" role="tab">Mixing</button>
+        <button type="button" class="mx-tab" data-view="drying" role="tab">Drying</button>
+        <button type="button" class="mx-tab" data-view="calendering" role="tab">Calendering</button>
+        <button type="button" class="mx-tab" data-view="porosity" role="tab">What drives porosity</button>
+        <button type="button" class="mx-tab" data-view="model" role="tab">Model</button>
+    </div>
+
+    <div class="mx-view" id="view-mixing"><canvas id="cMixing"></canvas></div>
+    <div class="mx-view" id="view-drying" hidden><canvas id="cDrying"></canvas></div>
+    <div class="mx-view" id="view-calendering" hidden><canvas id="cCalendering"></canvas></div>
+    <div class="mx-view" id="view-porosity" hidden>
+        <div class="mx-pick">
+            <label for="pdX" style="margin: 0; color: #9aa6c7;">Across</label><select id="pdX"></select>
+            <label for="pdY" style="margin: 0; color: #9aa6c7;">Up</label><select id="pdY"></select>
+        </div>
+        <div style="position: relative; height: 360px;"><canvas id="cScatter"></canvas></div>
+    </div>
+
+    <div class="mx-view mx-model" id="view-model" hidden>
+        <div class="mx-pick">
+            <label for="pmTarget" style="margin: 0; color: #9aa6c7;">Predict</label><select id="pmTarget"></select>
+            <button type="button" class="pm-btn" id="pmTrain">Train model</button>
+            <span id="pmChips"></span>
+        </div>
+        <p class="pm-verdict" id="pmVerdict">Trains inside the app on the coatings above. Nothing leaves this page.</p>
+        <div class="pm-grid">
+            <div class="pm-chart"><canvas id="cPmScatter"></canvas></div>
+            <div class="pm-chart"><canvas id="cPmImportance"></canvas></div>
+        </div>
+        <form class="pm-whatif" id="pmWhatIf" hidden>
+            <h4>What if we ran it like this?</h4>
+            <div class="pm-fields" id="pmFields"></div>
+            <button type="submit" class="pm-btn">Predict</button>
+            <span class="pm-answer" id="pmAnswer" aria-live="polite"></span>
+        </form>
+    </div>
+
+    <p class="mx-caption" id="pdCaption"></p>
+    <div class="mx-empty" id="pdEmpty" hidden></div>
+    <img class="graph-watermark" src="/static/img/wmg-white.png" alt="" aria-hidden="true">
+</div>
+
+<div id="pdMeta" data-project="{{ project or '' }}" hidden></div>
+<script type="application/json" id="pdData">{{ rows | tojson }}</script>
+<script src="/static/js/process.js" defer></script>
+
+<div class="result pd-scroll" style="margin-top: 20px;">
+    <h4 style="margin-top: 0;">The data, one row per coating</h4>
+    {% if rows %}
+    <table class="pd-table">
+        <thead>
+            <tr>
+                <th>Coating</th><th>Mix</th><th>Energy (kJ)</th><th>Active / conductive / binder (%)</th>
+                <th>Drying</th><th>Calender gap (µm)</th><th>Thickness (µm)</th>
+                <th>Density (g/cm³)</th><th>Porosity (%)</th><th>Formation capacity</th><th>Complete</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in rows %}
+            <tr>
+                <td><a href="/coatings/{{ r.coating_id }}/process">{{ r.coating_id }}</a></td>
+                <td>{{ r.mixing_id or "—" }}</td>
+                <td>{{ num(r.mix_energy_kj) }}</td>
+                <td>{{ num(r.active_pct, 1) }} / {{ num(r.conductive_pct, 1) }} / {{ num(r.binder_pct, 1) }}</td>
+                <td>{{ r.drying_method | replace("_", " ") if r.drying_method else "—" }}{% if r.drying_setpoint_c is not none %} {{ "%.0f"|format(r.drying_setpoint_c) }} °C{% endif %}</td>
+                <td>{{ num(r.calender_gap_um, 0) }}</td>
+                <td>{{ num(r.thickness_after_um, 0) }}</td>
+                <td>{{ num(r.density_g_cm3, 2) }}</td>
+                <td>{{ num(r.porosity_pct, 0) }}</td>
+                <td>{{ num(r.mean_formation_capacity, 1) }}</td>
+                <td>{% if r.complete %}<span class="pd-ok">✓ Complete</span>{% else %}<span class="pd-miss">Incomplete</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No coatings to show.</p>
+    {% endif %}
+</div>
+<p class="muted">The CSV has {{ columns | length }} columns, including foil, coat weight, mix and drying settings, thicknesses, theoretical density, and the mean formation capacity of the cells made from each coating (a possible target).</p>
+{% endblock %}
