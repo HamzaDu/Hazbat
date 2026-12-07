@@ -3,7 +3,7 @@
     python3 -m scripts.make_talk_figures                  # all five
     python3 -m scripts.make_talk_figures --only severson  # real open Severson cells
     python3 -m scripts.make_talk_figures --only u1 u3     # some of them
-    python3 -m scripts.make_talk_figures --refresh-curve  # redo the slow U3 learning curve
+    python3 -m scripts.make_talk_figures --refresh-curve  # redo slow U3 learning curve
 
 Files go to docs/ml-investigation/talk_figures/. Every number comes from the synthetic
 world (SYN- rows in the dev database, or files generated in memory), never from
@@ -169,7 +169,7 @@ def figure_heatmap():
         data, truth = pair[gauge]
         panels[gauge] = mesys_deviation(data, truth["filename"])
     peak = 0.0
-    for cross_web, along, deviation in panels.values():
+    for _cross_web, _along, deviation in panels.values():
         peak = max(peak, float(np.nanpercentile(np.abs(deviation), 99.5)))
     limit = float(np.ceil(peak))
 
