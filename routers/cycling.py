@@ -17,6 +17,7 @@ from services.cycle_features import (
     list_cycling_cells,
     stored_analysis,
 )
+from services.cycle_protocol import fill_after_upload
 from services.cycling import (
     group_full_cycles,
     latest_cycling_file,
@@ -120,6 +121,8 @@ async def cycling_upload_submit(
             conn.commit()
             cur.close()
             conn.close()
+            # Per-cycle rows and protocol label; never fails the upload
+            fill_after_upload(record_id, str(save_path), file.filename)
             success = (
                 f"Uploaded and parsed {num_points} data points for {record_id} "
                 f"({num_cycles} half-cycles)."

@@ -329,3 +329,231 @@ CREATE INDEX IF NOT EXISTS idx_model_runs_type ON tbl_model_runs (data_type, tra
 INSERT INTO tbl_unprivileged_tables (table_name) VALUES
     ('tbl_cycle_summary'), ('tbl_cell_features'), ('tbl_model_runs')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- Mesys coating scans: one wet or dry gauge file per coating, its lane limits and one row per traverse.
+-- For an existing database run once:
+--   gosu postgres psql -d bmac -v ON_ERROR_STOP=1 -f migrations/006_mesys.sql
+-- then rerun scripts.dbgen (or restart the app) to grant the roles access.
+-- (new databases get this from schemas/0000_schema.sql)
+-- Filled by services/mesys.py at upload. Format notes: docs/data-formats/mesys.md.
+
+-- Create the tables as their owner, so scripts.dbgen can grant them to the other roles.
+
+-- One Mesys CSV: the wet or dry gauge for a coating. The uniformity summary is worked out
+-- at upload from the traverses that are not start-up, with the coating edges trimmed using
+-- the profile. Values are net of the uncoated foil level (foil_level) estimated from the profile.
+CREATE TABLE IF NOT EXISTS tbl_coating_scan (
+    scan_id                  SERIAL PRIMARY KEY,
+    coating_id               TEXT NOT NULL REFERENCES tbl_coating(coating_id),
+    gauge                    TEXT NOT NULL CHECK (gauge IN ('wet', 'dry')),
+    unit                     TEXT,                         -- not in the file; NULL until confirmed
+    started_at               TIMESTAMPTZ,                  -- first traverse
+    traverses                INTEGER NOT NULL CHECK (traverses > 0),
+    startup_traverses        INTEGER NOT NULL DEFAULT 0,   -- leading traverses outside the alarm band
+    summary_traverses        INTEGER NOT NULL DEFAULT 0,   -- coated, not start-up: the ones the summary uses
+    cd_start_mm              NUMERIC,                      -- first profile column
+    cd_step_mm               NUMERIC,
+    profile_points           INTEGER,
+    coated_start_mm          NUMERIC,                      -- coating edges found from the profile
+    coated_end_mm            NUMERIC,
+    foil_level               NUMERIC,                      -- profile reading off the coating
+    mean_value               NUMERIC,
+    cv_percent               NUMERIC,                      -- 100 * std / mean over all trimmed profile points
+    cd_cv_percent            NUMERIC,                      -- spread of the mean CD profile (edges, streaks)
+    md_cv_percent            NUMERIC,                      -- spread of traverse averages (drift along the web)
+    out_of_intervention_pct  NUMERIC,                      -- NULL if the file has no limits
+    edge_centre_diff_percent NUMERIC,                      -- outer edge bands vs centre, % of centre
+    parser_version           TEXT NOT NULL,
+    source_filename          TEXT,
+    source_sha256            TEXT,                         -- stops the same file being loaded twice
+    uploaded_at              TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (source_sha256)
+);
+CREATE INDEX IF NOT EXISTS idx_coating_scan_coating ON tbl_coating_scan (coating_id);
+
+-- Lane bounds, target and control limits, once per scan. The limits are constant through a file;
+-- the lane edges follow the web in real files, so the median is kept.
+-- Only lanes that hold data get a row.
+CREATE TABLE IF NOT EXISTS tbl_coating_scan_lane (
+    scan_id             INTEGER NOT NULL REFERENCES tbl_coating_scan(scan_id) ON DELETE CASCADE,
+    lane_no             INTEGER NOT NULL CHECK (lane_no BETWEEN 1 AND 5),
+    lower_edge          NUMERIC,                           -- CD mm
+    upper_edge          NUMERIC,
+    target              NUMERIC,
+    plus_alarm          NUMERIC,
+    plus_intervention   NUMERIC,
+    minus_intervention  NUMERIC,
+    minus_alarm         NUMERIC,
+    value_offset        NUMERIC,
+    PRIMARY KEY (scan_id, lane_no)
+);
+
+-- One row per traverse; the CD profile is an array (NULL where the gauge left a blank).
+CREATE TABLE IF NOT EXISTS tbl_coating_scan_traverse (
+    scan_id             INTEGER NOT NULL REFERENCES tbl_coating_scan(scan_id) ON DELETE CASCADE,
+    traverse_no         INTEGER NOT NULL,                  -- Scan Count Absolute
+    measured_at         TIMESTAMPTZ,
+    x_position          NUMERIC,                           -- along the coating: matches wet to dry
+    session_x_position  NUMERIC,
+    scan_count          INTEGER,
+    average             NUMERIC,
+    lane_averages       NUMERIC[],                         -- L1..L5, NULL where the lane is empty
+    is_startup          BOOLEAN NOT NULL DEFAULT FALSE,    -- web still ramping up (outside the alarm band)
+    in_summary          BOOLEAN NOT NULL DEFAULT FALSE,    -- coated and not start-up
+    profile             REAL[],                            -- value at cd_start_mm + i * cd_step_mm
+    PRIMARY KEY (scan_id, traverse_no)
+);
+
+INSERT INTO tbl_unprivileged_tables (table_name) VALUES
+    ('tbl_coating_scan'), ('tbl_coating_scan_lane'), ('tbl_coating_scan_traverse')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Protocol label, source and file settings on cycling files, and extra per-cycle columns
+-- (new databases get them from schemas/0000_schema.sql).
+-- Run once:  gosu postgres psql -d bmac -v ON_ERROR_STOP=1 -f migrations/007_cycling_protocol.sql
+-- Filled at upload (services/cycle_protocol.py) and by scripts/load_severson.py.
+
+-- Create the columns as the table owner.
+
+-- Protocol label, auto-suggested at upload. NULL means not labelled yet.
+ALTER TABLE tbl_cycling_data
+    ADD COLUMN IF NOT EXISTS protocol TEXT
+        CHECK (protocol IN ('formation', 'rate_test', 'long_term', 'gitt', 'eis', 'other'));
+-- Where the file came from: 'braid' (an upload), 'severson_2019' (open data), 'synthetic' (tests).
+ALTER TABLE tbl_cycling_data
+    ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'braid';
+-- From the .mpr settings module (or the file name): free-text comment, electrode material, technique.
+ALTER TABLE tbl_cycling_data ADD COLUMN IF NOT EXISTS settings_comment TEXT;
+ALTER TABLE tbl_cycling_data ADD COLUMN IF NOT EXISTS settings_material TEXT;
+ALTER TABLE tbl_cycling_data ADD COLUMN IF NOT EXISTS technique TEXT;
+
+-- Extra per-cycle values. Energy in mWh, voltage in V (energy / capacity), c_rate = current / the
+-- cell's first-cycle capacity. NULL means not recorded.
+ALTER TABLE tbl_cycle_summary
+    ADD COLUMN IF NOT EXISTS charge_energy_mwh DOUBLE PRECISION CHECK (charge_energy_mwh >= 0);
+ALTER TABLE tbl_cycle_summary
+    ADD COLUMN IF NOT EXISTS discharge_energy_mwh DOUBLE PRECISION CHECK (discharge_energy_mwh >= 0);
+ALTER TABLE tbl_cycle_summary ADD COLUMN IF NOT EXISTS mean_charge_v DOUBLE PRECISION;
+ALTER TABLE tbl_cycle_summary ADD COLUMN IF NOT EXISTS mean_discharge_v DOUBLE PRECISION;
+ALTER TABLE tbl_cycle_summary
+    ADD COLUMN IF NOT EXISTS c_rate DOUBLE PRECISION CHECK (c_rate >= 0);
+
+-- One row per coating: mixing run, coating and scan numbers joined for the ML models (docs/ml-investigation).
+-- For an existing database run once:
+--   gosu postgres psql -d bmac -v ON_ERROR_STOP=1 -f migrations/008_coating_features.sql
+-- then rerun scripts.dbgen (or restart the app) to grant the roles access.
+-- (new databases get this from schemas/0000_schema.sql)
+-- A missing number is NULL ("not recorded"), never 0. Pages and endpoints that return rows from this view
+-- must still filter by project (get_allowed_projects); the view does not.
+
+-- Create the view as its owner, so scripts.dbgen can grant it to the other roles.
+
+CREATE OR REPLACE VIEW v_coating_features AS
+WITH mixing AS (
+    SELECT
+        r.mixing_id,
+        r.total_energy_kj,
+        r.knead_energy_kj,
+        r.peak_power_w,
+        (SELECT count(*) FROM tbl_mixing_stage s WHERE s.mixing_id = r.mixing_id)
+            AS stage_count,
+        (SELECT sum(s.pause_before_s) FROM tbl_mixing_stage s WHERE s.mixing_id = r.mixing_id)
+            AS total_pause_s,
+        -- Solids / all ingredients by mass. NULL unless a solvent is listed, so a missing
+        -- solvent is not mistaken for a slurry that is 100 % solids.
+        (SELECT
+            CASE WHEN count(*) FILTER (WHERE i.role = 'Solvent') > 0
+                 THEN sum(i.mass_g) FILTER (WHERE i.role IS DISTINCT FROM 'Solvent') / sum(i.mass_g)
+            END
+         FROM tbl_mixing_ingredient i WHERE i.mixing_id = r.mixing_id)
+            AS solids_fraction
+    FROM tbl_mixing_run r
+),
+-- The newest scan of each gauge, if a coating was scanned more than once.
+latest_scan AS (
+    SELECT DISTINCT ON (coating_id, gauge)
+        coating_id, gauge, mean_value, cv_percent, cd_cv_percent, md_cv_percent,
+        edge_centre_diff_percent, out_of_intervention_pct
+    FROM tbl_coating_scan
+    ORDER BY coating_id, gauge, scan_id DESC
+),
+-- Every cell cut from a coating (a pouch cell counts under its cathode coating).
+coating_cell AS (
+    SELECT coincell_id AS record_id, coating_id FROM tbl_coincell
+    UNION ALL
+    SELECT slp_id, coating_id FROM tbl_slp
+    UNION ALL
+    SELECT mlp_id, cat_coating_id FROM tbl_mlp
+),
+-- Per cycling file: efficiency of the first cycle that passed the gate, and the last
+-- passed discharge capacity over the first. Needs two passed cycles for retention.
+file_stats AS (
+    SELECT
+        d.cycling_id,
+        d.record_id,
+        (array_agg(c.coulombic_eff ORDER BY c.cycle_no) FILTER (WHERE c.passed_gate))[1]
+            AS first_cycle_ce,
+        CASE WHEN count(*) FILTER (WHERE c.passed_gate) >= 2
+             THEN (array_agg(c.discharge_mah ORDER BY c.cycle_no DESC) FILTER (WHERE c.passed_gate))[1]
+                / NULLIF((array_agg(c.discharge_mah ORDER BY c.cycle_no) FILTER (WHERE c.passed_gate))[1], 0)
+        END AS capacity_retention
+    FROM tbl_cycling_data d
+    JOIN tbl_cycle_summary c ON c.cycling_id = d.cycling_id
+    GROUP BY d.cycling_id, d.record_id
+),
+cell_stats AS (
+    SELECT
+        cc.coating_id,
+        cc.record_id,
+        avg(f.first_cycle_ce) AS first_cycle_ce,
+        avg(f.capacity_retention) AS capacity_retention
+    FROM coating_cell cc
+    JOIN file_stats f ON f.record_id = cc.record_id
+    GROUP BY cc.coating_id, cc.record_id
+),
+coating_cells AS (
+    SELECT
+        coating_id,
+        count(*) AS n_cells_cycled,
+        avg(first_cycle_ce) AS mean_first_cycle_ce,
+        avg(capacity_retention) AS mean_capacity_retention
+    FROM cell_stats
+    GROUP BY coating_id
+)
+SELECT
+    c.coating_id,
+    c.project,
+    c.mixing_id,
+    m.total_energy_kj,
+    m.knead_energy_kj,
+    m.peak_power_w,
+    m.stage_count,
+    m.total_pause_s,
+    m.solids_fraction,
+    c.coat_weight_gsm,
+    c.porosity,
+    w.mean_value AS wet_mean,
+    w.cv_percent AS wet_cv_percent,
+    w.cd_cv_percent AS wet_cd_cv_percent,
+    w.md_cv_percent AS wet_md_cv_percent,
+    w.edge_centre_diff_percent AS wet_edge_centre_diff_percent,
+    w.out_of_intervention_pct AS wet_out_of_intervention_pct,
+    d.mean_value AS dry_mean,
+    d.cv_percent AS dry_cv_percent,
+    d.cd_cv_percent AS dry_cd_cv_percent,
+    d.md_cv_percent AS dry_md_cv_percent,
+    d.edge_centre_diff_percent AS dry_edge_centre_diff_percent,
+    d.out_of_intervention_pct AS dry_out_of_intervention_pct,
+    d.mean_value / NULLIF(w.mean_value, 0) AS dry_wet_ratio,
+    cc.n_cells_cycled,
+    cc.mean_first_cycle_ce,
+    cc.mean_capacity_retention
+FROM tbl_coating c
+LEFT JOIN mixing m ON m.mixing_id = c.mixing_id
+LEFT JOIN latest_scan w ON w.coating_id = c.coating_id AND w.gauge = 'wet'
+LEFT JOIN latest_scan d ON d.coating_id = c.coating_id AND d.gauge = 'dry'
+LEFT JOIN coating_cells cc ON cc.coating_id = c.coating_id;
+
+INSERT INTO tbl_unprivileged_tables (table_name) VALUES
+    ('v_coating_features')
+ON CONFLICT (table_name) DO NOTHING;

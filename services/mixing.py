@@ -40,7 +40,7 @@ LOG_COLUMNS = {
     "Cumulative Energy (J)": "cumulative_energy_j",
 }
 
-# Summary block (columns P:Q of the log) -> tbl_mixing_run column
+# Summary block labels (any column of the log) -> tbl_mixing_run column
 SUMMARY_LABELS = {
     "Total Energy": "total_energy_kj",
     "1st Addition Energy": "first_addition_energy_kj",
@@ -66,6 +66,20 @@ class MixingError(ValueError):
 
 
 # --- Reading a log -------------------------------------------------------------
+
+
+def find_summary(sheet: pd.DataFrame) -> dict:
+    """The summary block: a label in any column, its value in the next column."""
+    summary = {}
+    for position in range(len(sheet.columns) - 1):
+        labels = sheet.iloc[:, position]
+        values = sheet.iloc[:, position + 1]
+        for label, value in zip(labels, values, strict=True):
+            if isinstance(label, str) and label.strip() in SUMMARY_LABELS:
+                number = pd.to_numeric(value, errors="coerce")
+                if pd.notna(number):
+                    summary[SUMMARY_LABELS[label.strip()]] = float(number)
+    return summary
 
 
 def parse_mixer_xlsx(data: bytes):
@@ -94,13 +108,7 @@ def parse_mixer_xlsx(data: bytes):
     if len(log) < 10:
         raise MixingError("The log has fewer than 10 usable rows.")
 
-    summary = {}
-    if {"Unnamed: 15", "Unnamed: 16"} <= set(sheet.columns):
-        for label, value in zip(
-            sheet["Unnamed: 15"], sheet["Unnamed: 16"], strict=True
-        ):
-            if label in SUMMARY_LABELS and pd.notna(value):
-                summary[SUMMARY_LABELS[label]] = float(value)
+    summary = find_summary(sheet)
     summary["started_at"] = stamp.iloc[0].to_pydatetime()
     summary["duration_s"] = int(log["t_s"].iloc[-1])
 
