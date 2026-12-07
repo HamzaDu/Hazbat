@@ -3,3 +3,5 @@
 pytest>=8.3.3
 httpx2
 pre-commit
+matplotlib>=3.8  # scripts/make_figures.py; tested up to 3.11.2
+h5py>=3.11  # scripts/load_severson.py reads original Severson .mat files; tested up to 3.16.0

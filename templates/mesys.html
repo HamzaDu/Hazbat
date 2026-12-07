@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Mesys — BMAC{% endblock %}
+{% block content %}
+<h1 style="margin: 0;">Mesys</h1>
+<p style="margin: 4px 0 0; color: #999; font-size: 14px;">Upload a wet or dry coating scan and see how even the coating is</p>
+{% if saved %}<p class="success">Saved. The scan is shown below.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<div class="result">
+    <form method="post" action="/mesys" enctype="multipart/form-data">
+        <label for="msFile">Mesys file (.csv)</label>
+        <input type="file" id="msFile" name="file" accept=".csv" required>
+
+        <label for="msCoating">Coating</label>
+        <select id="msCoating" name="coating_id" required>
+            <option value="">Choose…</option>
+            {% for c in coatings %}
+            <option value="{{ c.id }}" {% if form.coating_id == c.id %}selected{% endif %}>{{ c.id }}{% if c.label %} — {{ c.label }}{% endif %}</option>
+            {% endfor %}
+        </select>
+
+        <label for="msGauge">Wet or dry</label>
+        <select id="msGauge" name="gauge">
+            <option value="">From the file name (Station 1 is wet, Station 2 is dry)</option>
+            <option value="wet" {% if form.gauge == 'wet' %}selected{% endif %}>Wet (after the coater head)</option>
+            <option value="dry" {% if form.gauge == 'dry' %}selected{% endif %}>Dry (after the oven)</option>
+        </select>
+
+        <button type="submit">Save scan</button>
+    </form>
+</div>
+
+{% if selected %}
+{% set s = selected.scan %}
+<div class="result">
+    <h3 style="margin-top: 0;">{{ s.coating_id }} · {{ s.gauge }} · scan {{ s.scan_id }}</h3>
+    <div class="row"><span class="label">File</span><span class="value">{{ s.source_filename or '—' }}</span></div>
+    <div class="row"><span class="label">Started</span><span class="value">{{ (s.started_at or '—').replace('T', ' ') }}</span></div>
+    <div class="row"><span class="label">Traverses (start-up flagged)</span><span class="value">{{ s.traverses }} ({{ s.startup_traverses }})</span></div>
+    <div class="row"><span class="label">Coating found at (mm)</span><span class="value">{% if s.coated_start_mm is not none %}{{ s.coated_start_mm }} to {{ s.coated_end_mm }}{% else %}—{% endif %}</span></div>
+    <div class="row"><span class="label">Mean value</span><span class="value">{{ '%.2f' % s.mean_value if s.mean_value is not none else '—' }}</span></div>
+    <div class="row"><span class="label">CV, all points (%)</span><span class="value">{{ '%.2f' % s.cv_percent if s.cv_percent is not none else '—' }}</span></div>
+    <div class="row"><span class="label">CV across the web (%)</span><span class="value">{{ '%.2f' % s.cd_cv_percent if s.cd_cv_percent is not none else '—' }}</span></div>
+    <div class="row"><span class="label">CV along the web (%)</span><span class="value">{{ '%.2f' % s.md_cv_percent if s.md_cv_percent is not none else '—' }}</span></div>
+    <div class="row"><span class="label">Edges minus centre (%)</span><span class="value">{{ '%.2f' % s.edge_centre_diff_percent if s.edge_centre_diff_percent is not none else '—' }}</span></div>
+    <div class="row"><span class="label">Outside intervention limits (%)</span><span class="value">{{ '%.1f' % s.out_of_intervention_pct if s.out_of_intervention_pct is not none else '—' }}</span></div>
+</div>
+{% endif %}
+
+<div class="result">
+    <h3 style="margin-top: 0;">Scans</h3>
+    {% if scans %}
+    <table class="data-table">
+        <thead><tr><th>Scan</th><th>Coating</th><th>Gauge</th><th>Started</th><th>CV %</th></tr></thead>
+        <tbody>
+            {% for s in scans %}
+            <tr>
+                <td class="name"><a href="/mesys?scan={{ s.scan_id }}">{{ s.scan_id }}</a></td>
+                <td>{{ s.coating_id }}</td>
+                <td>{{ s.gauge }}</td>
+                <td>{{ (s.started_at or '—')[:16].replace('T', ' ') }}</td>
+                <td>{{ '%.2f' % s.cv_percent if s.cv_percent is not none else '—' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p style="color: #777; margin: 0;">No scans yet.</p>
+    {% endif %}
+</div>
+{% endblock %}

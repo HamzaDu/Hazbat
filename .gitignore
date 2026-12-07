@@ -9,3 +9,9 @@ test_mpr.py
 local_data.sql
 *.patch
 config/
+data/
+figures/
+data/real/
+data/real/
+data/real/
+!docs/ml-investigation/talk_figures/
