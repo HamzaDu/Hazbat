@@ -328,12 +328,6 @@ MATERIAL_TABS = {
 # What each tab that has no data entry yet will hold; its page lists these so the
 # gap is visible. Input forms and file parsers come later.
 MATERIAL_PLANNED_FIELDS = {
-    "psd": [
-        "Method (laser diffraction) and instrument",
-        "Dispersant and sample preparation",
-        "D10, D50, D90 and span",
-        "Raw distribution file",
-    ],
     "bet": [
         "Specific surface area (m²/g)",
         "Method: N₂ multi-point BET, degas temperature and time",

@@ -38,6 +38,9 @@
                 {% elif key == "sem" %}
                 {% set n = sem_images | length %}
                 <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'image' if n == 1 else 'images' }}
+                {% elif key == "psd" %}
+                {% set n = psd_samples | length %}
+                <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'sample' if n == 1 else 'samples' }}
                 {% elif key == "coa" %}
                 <span class="cd-dot {{ 'ok' if coa else 'none' }}"></span>{{ ('1 file · ' ~ coa.kind_label) if coa else 'None attached' }}
                 {% elif key == "physical" %}
@@ -55,6 +58,9 @@
 
 {% elif tab == "sem" %}
 {% include "_sem_series.html" %}
+
+{% elif tab == "psd" %}
+{% include "_psd.html" %}
 
 {% elif tab == "coa" %}
 <div class="result" data-material-card="{{ material.material_id }}">

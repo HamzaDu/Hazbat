@@ -1,0 +1,142 @@
+{#- PSD tab of a material: a three-step import of Mastersizer .xlsx files, then the sample log
+    with a frequency graph. Needs material and the psd_* values from routers/psd.py. -#}
+{% macro fmt(value, places=2) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+{% macro tick(value) %}{% if value %}<span class="psd-yes" title="Done">✓</span>{% else %}<span class="psd-no" title="Not done">✗</span>{% endif %}{% endmacro %}
+{% set base = "/materials/" ~ material.material_id ~ "/details" %}
+
+<div class="result psd-card">
+    <div class="psd-steps">
+        {% for label in ["Import file", "Match columns", "Check & submit"] %}
+        {% set n = loop.index %}
+        <div class="psd-step{% if n == psd_step %} on{% elif n < psd_step %} done{% endif %}"><i>{{ '✓' if n < psd_step else n }}</i>{{ label }}</div>
+        {% endfor %}
+    </div>
+    <div class="psd-body">
+    {% if psd_error %}<p class="error" style="margin-top: 0;">{{ psd_error }}</p>{% endif %}
+    {% if psd_saved %}<p class="success" style="margin-top: 0;">{{ psd_saved }} {{ 'sample' if psd_saved == '1' else 'samples' }} added to the log.</p>{% endif %}
+
+    {% if psd_step == 1 %}
+    <form class="psd-drop" method="post" action="/psd/material/{{ material.material_id }}/upload" enctype="multipart/form-data">
+        <label class="psd-choose">⭱ Choose .xlsx<input type="file" name="file" accept=".xlsx" hidden onchange="this.form.submit()"></label>
+        <div class="muted small" style="margin-top: 10px;">A Malvern Mastersizer export. One file can hold several records (runs and their average); each average becomes one sample in the log.</div>
+    </form>
+
+    {% elif psd_step == 2 %}
+    <p class="psd-ok">✓ <b>{{ psd_filename }}</b> · {{ psd_record_count }} {{ 'record' if psd_record_count == 1 else 'records' }} · size distribution found ({{ psd_bin_count }} bins)</p>
+    <form method="get" action="{{ base }}" id="psdMatch">
+        <input type="hidden" name="tab" value="psd"><input type="hidden" name="psd_import" value="{{ psd_token }}"><input type="hidden" name="psd_step" value="3">
+        <div class="psd-head"><h4>Check these {{ psd_key_fields | length }} key values came from the right columns</h4><span class="muted small">Matched automatically by column name</span></div>
+        <div class="psd-map">
+            {% for key in psd_key_fields %}
+            {% set label, unit = psd_fields[key][0], psd_fields[key][1] %}
+            <div class="psd-field">{{ label }}{% if unit %} <small>({{ unit }})</small>{% endif %}</div>
+            <div class="psd-pick">
+                <select name="m_{{ key }}" data-psd-preview="pv_{{ key }}">
+                    <option value="">— not in file —</option>
+                    {% for index, header in psd_columns.items() %}<option value="{{ index }}"{% if psd_mapping[key] == index %} selected{% endif %}>{{ header }}</option>{% endfor %}
+                </select>
+                <span class="psd-pv mono" id="pv_{{ key }}">{{ psd_preview.get(psd_mapping[key] | string, '—') if psd_mapping[key] is not none else '—' }}</span>
+                <span class="{{ 'psd-yes' if psd_mapping[key] is not none else 'psd-no' }}">{{ '✓' if psd_mapping[key] is not none else '—' }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        <details class="psd-more">
+            <summary><span class="psd-ok">✓ {{ psd_other_matched }} other settings (dispersant, refractive index, obscuration …) and the size distribution matched automatically. Operator name is never imported (GDPR).</span><span class="psd-link">Show all</span></summary>
+            <div class="psd-map">
+                {% for key in psd_other_fields %}
+                {% set label, unit = psd_fields[key][0], psd_fields[key][1] %}
+                <div class="psd-field">{{ label }}{% if unit %} <small>({{ unit }})</small>{% endif %}</div>
+                <div class="psd-pick">
+                    <select name="m_{{ key }}" data-psd-preview="pv_{{ key }}">
+                        <option value="">— not in file —</option>
+                        {% for index, header in psd_columns.items() %}<option value="{{ index }}"{% if psd_mapping[key] == index %} selected{% endif %}>{{ header }}</option>{% endfor %}
+                    </select>
+                    <span class="psd-pv mono" id="pv_{{ key }}">{{ psd_preview.get(psd_mapping[key] | string, '—') if psd_mapping[key] is not none else '—' }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </details>
+        <div class="psd-foot"><a class="btn-outline" href="{{ base }}?tab=psd">← Back</a><button type="submit">Next: check &amp; submit →</button></div>
+    </form>
+    <script type="application/json" id="psdPreview">{{ psd_preview | tojson }}</script>
+
+    {% else %}
+    <div class="psd-check">
+        <form method="post" action="/psd/material/{{ material.material_id }}/import/{{ psd_token }}" id="psdSubmit">
+            {% for key, index in psd_mapping.items() %}<input type="hidden" name="m_{{ key }}" value="{{ '' if index is none else index }}">{% endfor %}
+            <div class="psd-head"><h4>Variability checks</h4><span class="muted small">Both must be ticked to submit</span></div>
+            {% if psd_checks %}
+            <table class="cd-table">
+                <tr><th>Sample</th><th>Size</th><th>Mean (µm)</th><th>CV</th><th>ISO 13320</th><th>USP &lt;429&gt;</th></tr>
+                {% for sample in psd_samples_new if sample.variability %}
+                {% for row in sample.variability.rows %}
+                <tr>
+                    <td>{% if loop.first %}{{ sample.base_name or sample.sample_name }} · {{ sample.variability.runs }} runs{% endif %}</td>
+                    <td>{{ row.field }}</td><td>{{ fmt(row.mean) }}</td>
+                    <td><b class="{{ 'psd-yes' if row.cv <= row.iso13320 else 'psd-no' }}">{{ fmt(row.cv, 1) }} %</b></td>
+                    <td>≤ {{ row.iso13320 }} %</td><td>≤ {{ row.usp429 }} %</td>
+                </tr>
+                {% endfor %}
+                {% endfor %}
+            </table>
+            <p class="muted small">Limits are doubled for sizes below 10 µm. The boxes are ticked for you when every CV is within both limits.</p>
+            {% endif %}
+            <label class="psd-tick"><input type="checkbox" name="iso13320" data-psd-check{% if psd_auto_checked %} checked{% endif %}>
+                <span><b>Variability check · ISO 13320</b><small>Repeatability: CV ≤ 3 % at D50, ≤ 5 % at D10 / D90 (doubled below 10 µm)</small></span></label>
+            <label class="psd-tick"><input type="checkbox" name="usp429" data-psd-check{% if psd_auto_checked %} checked{% endif %}>
+                <span><b>Variability check · USP &lt;429&gt;</b><small>At least 3 runs, CV ≤ 10 % at D50, ≤ 15 % at D10 / D90 (doubled below 10 µm)</small></span></label>
+            <p class="cd-note" id="psdMissing" hidden></p>
+            <div class="psd-foot"><a class="btn-outline" href="{{ base }}?tab=psd&psd_import={{ psd_token }}&psd_step=2&{{ psd_mapping_query }}">← Back</a>
+                <button type="submit" id="psdSubmitButton">Submit {{ psd_samples_new | length }} {{ 'sample' if psd_samples_new | length == 1 else 'samples' }}</button></div>
+        </form>
+        <div>
+            <div class="muted small">Preview · {{ psd_samples_new[0].name if psd_samples_new else '' }}</div>
+            <div class="psd-chart small"><canvas id="psdPreviewChart"></canvas></div>
+            {% for sample in psd_samples_new if sample.qc in ('bimodal', 'multimodal') %}
+            <p class="cd-note psd-qc-{{ sample.qc }}">{{ psd_qc_labels[sample.qc] }}: {{ sample.name }} · instrument mode count = {{ sample.mode_count }}</p>
+            {% endfor %}
+        </div>
+    </div>
+    <script type="application/json" id="psdNewSeries">{{ psd_new_series | tojson }}</script>
+    {% endif %}
+    </div>
+</div>
+
+<div class="psd-loghead"><h4>Sample log</h4><span class="muted small">Click a row or run to plot it · ▸ shows the individual runs</span></div>
+{% if psd_samples %}
+<div class="psd-log">
+    <div class="result psd-table">
+        <table class="cd-table">
+            <tr><th>Sample</th><th>Measured</th><th>D10</th><th>D50</th><th>D90</th><th>Span</th><th>Modes</th><th>ISO · USP</th><th>QC</th><th></th></tr>
+            {% for s in psd_samples %}
+            <tr class="psd-row{% if loop.first %} cur{% endif %}" data-psd-plot="{{ s.measurement_id }}">
+                <td class="psd-name">{% if s.runs %}<button type="button" class="psd-caret" data-psd-toggle="{{ s.measurement_id }}" aria-label="Show runs">▸</button>{% endif %}{{ s.name }}</td>
+                <td>{{ s.measured_at.strftime('%d %b %Y') if s.measured_at else '—' }}</td>
+                <td>{{ fmt(s.d10_um) }}</td><td>{{ fmt(s.d50_um) }}</td><td>{{ fmt(s.d90_um) }}</td><td>{{ fmt(s.span) }}</td>
+                <td>{{ s.mode_count if s.mode_count is not none else '—' }}</td>
+                <td>{{ tick(s.iso13320_checked) }} {{ tick(s.usp429_checked) }}</td>
+                <td><span class="psd-qc psd-qc-{{ s.qc }}">{{ psd_qc_labels[s.qc] }}</span></td>
+                <td><form method="post" action="/psd/{{ s.measurement_id }}/delete" onsubmit="return confirm('Delete this sample and its runs? Re-import the file to add it again.');"><button type="submit" class="psd-delete" title="Delete this sample and its runs" aria-label="Delete">✕</button></form></td>
+            </tr>
+            {% for r in s.runs %}
+            <tr class="psd-run" data-psd-run-of="{{ s.measurement_id }}" data-psd-plot="{{ r.measurement_id }}" hidden>
+                <td class="psd-name">Run {{ loop.index }}{% if r.record_number is not none %} · rec {{ r.record_number }}{% endif %}</td>
+                <td>{{ r.measured_at.strftime('%H:%M') if r.measured_at else '—' }}</td>
+                <td>{{ fmt(r.d10_um) }}</td><td>{{ fmt(r.d50_um) }}</td><td>{{ fmt(r.d90_um) }}</td><td>{{ fmt(r.span) }}</td>
+                <td>{{ r.mode_count if r.mode_count is not none else '' }}</td><td></td><td></td><td></td>
+            </tr>
+            {% endfor %}
+            {% endfor %}
+        </table>
+    </div>
+    <div class="result psd-graph">
+        <div class="psd-head"><h4 id="psdGraphTitle">{{ psd_samples[0].name }}</h4><span class="muted small">Volume density</span></div>
+        <div class="psd-chart"><canvas id="psdLogChart"></canvas></div>
+        <p class="cd-note" id="psdGraphNote" hidden></p>
+    </div>
+</div>
+<script type="application/json" id="psdSeries">{{ psd_series | tojson }}</script>
+{% else %}
+<div class="result"><p class="muted" style="margin: 0;">No PSD samples yet. Import a Mastersizer .xlsx above.</p></div>
+{% endif %}
+<script src="/static/js/psd.js"></script>
