@@ -444,3 +444,22 @@ a.cd-st:hover { border-color: var(--hz-blue); }
     .cd-grid { grid-template-columns: minmax(0, 1fr); }
     .cd-tiles, .cd-status { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* --- SEM scale series (_sem_series.html) --- */
+.sem-head h4 { margin: 18px 0 6px; font-size: 14px; color: var(--hz-navy); }
+.sem-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.sem-label { width: 56px; flex-shrink: 0; font-size: 13px; font-weight: 700; color: var(--hz-navy); }
+.sem-thumb { flex: 1; min-width: 0; }
+.sem-thumb img { display: block; width: 100%; height: 56px; object-fit: cover; border-radius: 4px; }
+.sem-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.sem-actions form { margin: 0; }
+.sem-empty {
+    flex: 1; height: 56px; margin: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+    border: 1.5px dashed #c5cde0; border-radius: 4px; font-size: 12px; color: #999;
+}
+.sem-add {
+    display: inline-block; margin: 0; padding: 4px 10px; border: 1px solid #c5d3ea; border-radius: 8px;
+    background: #fff; color: var(--hz-blue); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.sem-add:hover { border-color: var(--hz-blue); }
+button.sem-remove { margin: 0; padding: 4px 10px; background: transparent; color: #c62828; font-size: 12px; }

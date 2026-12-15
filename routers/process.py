@@ -22,6 +22,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from core.auth import current_user, get_allowed_projects, require_login
 from core.db import get_connection
 from core.templates import templates
+from routers.sem import sem_context
 from services.overview import visible_projects
 from services.process import (
     DETAIL_TABS,
@@ -183,6 +184,7 @@ def details_page(request: Request, coating_id: str, tab: str = "overview"):
     page["tab"] = tab
     page["planned"] = PLANNED_FIELDS.get(tab)
     page["import_note"] = IMPORT_NOTES.get(tab)
+    page.update(sem_context("coating", coating_id, request))
     return templates.TemplateResponse(request, "coating_details.html", page)
 
 

@@ -1,0 +1,39 @@
+{#- SEM tab of a coating or material: raw and segmented images per mixing scale.
+    Needs owner_type ("coating" or "material"), owner_id, sem_images ({(scale, kind): image}),
+    sem_scales, sem_kinds and sem_error. Files are handled by routers/sem.py. -#}
+<div class="result">
+    {% if sem_error %}<p class="error">{{ sem_error }}</p>{% endif %}
+    <h4 style="margin-top: 0;">Scale series</h4>
+    <p class="muted small">Preview images only, stored against this {{ owner_type }}. Accepts .tif, .png or .jpg up to 50 MB.</p>
+    {% for kind, kind_label in sem_kinds.items() %}
+    <div class="sem-head"><h4>{{ kind_label }}</h4></div>
+    {% for scale, scale_label in sem_scales.items() %}
+    {% set image = sem_images.get((scale, kind)) %}
+    <div class="sem-row">
+        <div class="sem-label">{{ scale_label }}</div>
+        {% if image %}
+        <a class="sem-thumb" href="{{ image.preview_url }}" target="_blank" rel="noopener" title="{{ image.filename }}">
+            <img src="{{ image.preview_url }}" alt="{{ kind }} SEM image at {{ scale_label }}" loading="lazy">
+        </a>
+        <div class="sem-actions">
+            <span class="muted small" title="{{ image.filename }}">{{ image.uploaded_label or "" }}</span>
+            <a class="small" href="{{ image.download_url }}">Original</a>
+            <form method="post" action="/sem/{{ owner_type }}/{{ owner_id }}/upload" enctype="multipart/form-data">
+                <input type="hidden" name="scale" value="{{ scale }}"><input type="hidden" name="kind" value="{{ kind }}">
+                <label class="sem-add">Replace<input type="file" name="file" accept=".tif,.tiff,.png,.jpg,.jpeg" hidden onchange="this.form.submit()"></label>
+            </form>
+            <form method="post" action="/sem/{{ image.image_id }}/delete" onsubmit="return confirm('Remove this image?');">
+                <button type="submit" class="sem-remove">Remove</button>
+            </form>
+        </div>
+        {% else %}
+        <form class="sem-empty" method="post" action="/sem/{{ owner_type }}/{{ owner_id }}/upload" enctype="multipart/form-data">
+            <input type="hidden" name="scale" value="{{ scale }}"><input type="hidden" name="kind" value="{{ kind }}">
+            <span>{{ 'Not yet segmented' if kind == 'segmented' and sem_images.get((scale, 'raw')) else 'Image not yet uploaded' }}</span>
+            <label class="sem-add">+ Add photo<input type="file" name="file" accept=".tif,.tiff,.png,.jpg,.jpeg" hidden onchange="this.form.submit()"></label>
+        </form>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% endfor %}
+</div>

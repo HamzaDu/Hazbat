@@ -39,6 +39,9 @@
                 <b>{{ label }}</b>
                 {% if key == "drying" %}
                 <span class="cd-dot {{ 'ok' if drying_done else 'none' }}"></span>{{ dryings | length }} drying, {{ passes | length }} {{ 'pass' if passes | length == 1 else 'passes' }}
+                {% elif key == "sem" %}
+                {% set n = sem_images | length %}
+                <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'image' if n == 1 else 'images' }}
                 {% else %}
                 <span class="cd-dot none"></span>Not set up yet
                 {% endif %}
@@ -68,6 +71,9 @@
         {% endif %}
     </div>
 </div>
+{% elif tab == "sem" %}
+{% include "_sem_series.html" %}
+
 {% else %}
 <div class="result">
     {% if import_note %}<p class="cd-note">{{ import_note }}</p>{% endif %}

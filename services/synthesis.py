@@ -340,10 +340,6 @@ MATERIAL_PLANNED_FIELDS = {
         "Pore volume and average pore size (BJH)",
         "Raw isotherm file",
     ],
-    "sem": [
-        "Image files: magnification, detector and voltage",
-        "Morphology: primary and secondary particle size, cracking, coating layer",
-    ],
     "composition": [
         "ICP-OES: metal ratios (e.g. Ni / Mn / Co / Li) and impurities (Na, Fe, S)",
         "XRD: phase, lattice parameters, I(003)/I(104) cation mixing",

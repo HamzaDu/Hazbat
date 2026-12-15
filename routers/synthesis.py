@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.auth import current_user, get_allowed_projects, require_login
 from core.templates import templates
+from routers.sem import sem_context
 from services.coa import latest_coas, material_summaries, public_coa
 from services.forms import record_exists
 from services.records import detect_record_type, record_visible
@@ -107,6 +108,7 @@ def material_details_page(request: Request, material_id: str, tab: str = "overvi
     page["tabs"] = MATERIAL_TABS
     page["tab"] = tab
     page["planned"] = MATERIAL_PLANNED_FIELDS.get(tab)
+    page.update(sem_context("material", material_id, request))
     return templates.TemplateResponse(request, "material_details.html", page)
 
 

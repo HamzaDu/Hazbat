@@ -429,12 +429,6 @@ PLANNED_FIELDS = {
         "Wet thickness and wet coat weight, target and measured",
         "Dry room dew point",
     ],
-    "sem": [
-        "Image file, section (surface or cross-section) and calendered or not",
-        "Detector, accelerating voltage and magnification",
-        "Acquired by and date",
-        "Segmentation metrics: thickness, void fraction, agglomerates",
-    ],
     "ambic": [
         "Raw AMBIC export, stored as uploaded",
         "Gauge, measured quantity and units",
