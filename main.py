@@ -19,6 +19,7 @@ from core.config import SESSION_SECRET
 from routers import (
     api_keys,
     auth,
+    bet,
     bulk_upload,
     cards,
     charts,
@@ -61,6 +62,7 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 for module in (
     api_keys,
     auth,
+    bet,
     bulk_upload,
     cards,
     charts,

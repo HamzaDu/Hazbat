@@ -140,8 +140,8 @@ def test_details_tabs_coa_and_planned(client, material):
     text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=coa").text
     assert "Certificate of Analysis" in text
     assert 'class="coa-slot' in text
-    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=bet").text
-    assert "Specific surface area" in text
+    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=composition").text
+    assert "ICP-OES" in text
     text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=nonsense").text
     assert "Key parameters" in text
 

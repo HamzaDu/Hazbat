@@ -328,12 +328,6 @@ MATERIAL_TABS = {
 # What each tab that has no data entry yet will hold; its page lists these so the
 # gap is visible. Input forms and file parsers come later.
 MATERIAL_PLANNED_FIELDS = {
-    "bet": [
-        "Specific surface area (m²/g)",
-        "Method: N₂ multi-point BET, degas temperature and time",
-        "Pore volume and average pore size (BJH)",
-        "Raw isotherm file",
-    ],
     "composition": [
         "ICP-OES: metal ratios (e.g. Ni / Mn / Co / Li) and impurities (Na, Fe, S)",
         "XRD: phase, lattice parameters, I(003)/I(104) cation mixing",
