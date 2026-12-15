@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% block title %}ML Hub — BMAC{% endblock %}
+{% block content %}
+{#- One form drives the page: steps 1-4 reload it (GET), the training buttons post it. -#}
+{% macro r(value) %}{% if value is none %}—{% else %}{{ "%.2f"|format(value) }}{% endif %}{% endmacro %}
+{% macro num(value, places=3) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+<form class="mh" id="hub" method="get" action="/ml-hub">
+{% for value in derived_values %}<input type="hidden" name="derived" value="{{ value }}">{% endfor %}
+{% if state.cell %}<input type="hidden" name="cell" value="{{ state.cell }}">{% endif %}
+
+<div class="mh-head">
+    <div>
+        <h1>ML Hub</h1>
+        <p class="muted">Choose data &rarr; explore and engineer features &rarr; train and tune a model &middot; your projects only</p>
+    </div>
+    <span class="mh-badge">n = {{ n_rows }} {{ "cells" if level == "cell" else "coatings" }}</span>
+</div>
+
+{% if error %}<p class="mh-error" role="alert">{{ error }}</p>{% endif %}
+
+<h2 class="mh-phase">Feature engineering</h2>
+
+<section class="mh-step" aria-labelledby="step-1">
+    <h3 class="mh-stepb" id="step-1"><span class="mh-stepn">1</span>Choose the data</h3>
+    <div class="mh-filters">
+        <div>
+            <span class="mh-lab">Rows</span>
+            <div class="mh-seg">
+                <label><input type="radio" name="rows" value="cells" {{ "checked" if state.rows == "cells" }} onchange="this.form.submit()"><span>Cells</span></label>
+                <label><input type="radio" name="rows" value="coatings" {{ "checked" if state.rows == "coatings" }} onchange="this.form.submit()"><span>Coatings</span></label>
+            </div>
+        </div>
+        <label>Project
+            <select name="project" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for p in options.projects %}<option {{ "selected" if p == state.project }}>{{ p }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Chemistry
+            <select name="chemistry" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for c in options.chemistries %}<option {{ "selected" if c == state.chemistry }}>{{ c }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Cell type
+            <select name="cell_type" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for c in options.cell_types %}<option {{ "selected" if c == state.cell_type }}>{{ c }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Cycling protocol
+            <select name="protocol" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for c in options.protocols %}<option {{ "selected" if c == state.protocol }}>{{ c }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Data source
+            <select name="source" onchange="this.form.submit()">
+                <option value="">All</option>
+                {% for c in options.sources %}<option {{ "selected" if c == state.source }}>{{ c }}</option>{% endfor %}
+            </select>
+        </label>
+    </div>
+    <p class="mh-note">Rows = cells only when a chosen parameter is a cell's own; otherwise coatings, so a coating is not counted once per cell.</p>
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<section class="mh-step" aria-labelledby="step-2">
+    <h3 class="mh-stepb" id="step-2"><span class="mh-stepn">2</span>Find related features</h3>
+    <div class="mh-bar">
+        <div class="mh-seg">
+            <label><input type="radio" name="mode" value="within" {{ "checked" if state.mode == "within" }} onchange="this.form.submit()"><span>Within one set</span></label>
+            <label><input type="radio" name="mode" value="across" {{ "checked" if state.mode == "across" }} onchange="this.form.submit()"><span>Across stages</span></label>
+        </div>
+        <div class="mh-seg">
+            <label><input type="radio" name="method" value="pearson" {{ "checked" if state.method == "pearson" }} onchange="this.form.submit()"><span>Pearson</span></label>
+            <label><input type="radio" name="method" value="spearman" {{ "checked" if state.method == "spearman" }} onchange="this.form.submit()"><span>Spearman</span></label>
+        </div>
+    </div>
+    {% macro chips(name, picked) %}
+        {% for key, stage in stage_list %}
+        <label class="mh-chip"><input type="checkbox" name="{{ name }}" value="{{ key }}" {{ "checked" if key in picked }} onchange="this.form.submit()"><span><i style="background: {{ stage[2] }}"></i>{{ stage[0] }}</span></label>
+        {% endfor %}
+    {% endmacro %}
+    {% if state.mode == "within" %}
+    <div class="mh-chiprow"><span class="mh-lab">Stages</span>{{ chips("stages", state.stages) }}</div>
+    {% else %}
+    <div class="mh-chiprow"><span class="mh-lab">Rows</span>{{ chips("row_stages", state.row_stages) }}</div>
+    <div class="mh-chiprow"><span class="mh-lab">Columns</span>{{ chips("col_stages", state.col_stages) }}</div>
+    {% endif %}
+    <p class="mh-banner">{{ join_note }}</p>
+
+    <details class="mh-pick">
+        <summary>Choose parameters (up to {{ max_per_axis }} per axis) and derived features</summary>
+        <div class="mh-pickgrid">
+            <label>{{ "Parameters" if state.mode == "within" else "Row parameters" }}
+                <select name="rp" multiple size="8">
+                    {% for c in rows_available %}<option value="{{ c }}" {{ "selected" if c in rows }}>{{ label(c) }}</option>{% endfor %}
+                </select>
+            </label>
+            {% if state.mode == "across" %}
+            <label>Column parameters
+                <select name="cp" multiple size="8">
+                    {% for c in cols_available %}<option value="{{ c }}" {{ "selected" if c in cols }}>{{ label(c) }}</option>{% endfor %}
+                </select>
+            </label>
+            {% endif %}
+            <div>
+                <span class="mh-lab">Add a derived feature</span>
+                <select name="d_a" aria-label="Feature">
+                    <option value="">Feature…</option>
+                    {% for c in parameters %}<option value="{{ c }}">{{ parameters[c][1] }}</option>{% endfor %}
+                </select>
+                <select name="d_op" aria-label="Operation">
+                    <option value="">Operation…</option>
+                    <option value="ratio">÷ ratio with</option>
+                    <option value="diff">− difference with</option>
+                    {% for t in transforms if t != "none" %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+                </select>
+                <select name="d_b" aria-label="Second feature">
+                    <option value="">(second feature, for ratio or difference)</option>
+                    {% for c in parameters %}<option value="{{ c }}">{{ parameters[c][1] }}</option>{% endfor %}
+                </select>
+                {% if derived_values %}
+                <ul class="mh-derived">
+                    {% for v in derived_values %}<li>{{ v.replace("|", " ") }} <a href="{{ remove_derived[v] }}">remove</a></li>{% endfor %}
+                </ul>
+                {% endif %}
+                <p class="mh-note">At most three. Derived features join the matrix as their own stage.</p>
+            </div>
+        </div>
+        {% if capped %}<p class="mh-note">Only the first {{ max_per_axis }} per axis are shown.</p>{% endif %}
+        {% if hidden %}<p class="mh-note">Hidden (logged for under 30% of rows): {% for c, share in hidden %}{{ label(c) }} {{ "%.0f"|format(share * 100) }}%{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+        <button type="submit" class="mh-btn ghost">Update matrix</button>
+    </details>
+
+    {% if grid and cols %}
+    <div class="mh-matrixwrap">
+        <table class="mh-matrix" aria-label="Correlation matrix">
+            <thead><tr><th></th>{% for c in cols %}<th scope="col" class="mh-colh"><div><span>{{ c }}</span></div><b style="background: {{ stage_colour(c) }}"></b></th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for line in grid %}
+                <tr>
+                    <th scope="row" class="mh-rowh"><span>{{ line[0].row }}</span><b style="background: {{ stage_colour(line[0].row) }}"></b></th>
+                    {% for c in line %}
+                    <td style="background: {{ c.fill }}; color: {{ c.text }}" class="{{ 'on' if c.row == state.x and c.column == state.y }}">
+                        {% if c.r is none %}<span class="mh-grey">{{ "n<5" if c.n < 5 else "—" }}</span>
+                        {% else %}<a href="{{ cell_links[(c.row, c.column)] }}#step-3" style="color: inherit" title="{{ label(c.row) }} vs {{ label(c.column) }}">{{ "%.2f"|format(c.r) }}<small>n={{ c.n }}</small></a>{% endif %}
+                    </td>
+                    {% endfor %}
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="mh-side">
+            <h4>Strongest links</h4>
+            {% for link in links %}
+            <p class="mh-link">{{ link.a }} &rarr; {{ link.b }}<br><b class="{{ 'pos' if link.r > 0 else 'neg' }}">{{ "%+.2f"|format(link.r) }}</b> <small>n={{ link.n }}</small>{% if link.duplicate %} <span class="mh-dup">near-duplicate</span>{% endif %}</p>
+            {% else %}
+            <p class="mh-note">No pair has 5 or more rows with both values yet.</p>
+            {% endfor %}
+            <p class="mh-note">Click a cell to plot that pair. Grey = fewer than 5 rows with both values.</p>
+        </div>
+    </div>
+    {% else %}
+    <p class="mh-empty">No parameter in these stages is logged for at least 30% of the rows yet.</p>
+    {% endif %}
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<section class="mh-step" aria-labelledby="step-3">
+    <h3 class="mh-stepb" id="step-3"><span class="mh-stepn">3</span>Inspect a pair</h3>
+    <div class="mh-filters">
+        <label>X
+            <select name="x" onchange="this.form.submit()">
+                {% for c in all_columns %}<option value="{{ c }}" {{ "selected" if c == state.x }}>{{ label(c) }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>X transform
+            <select name="xt" onchange="this.form.submit()">{% for t in transforms %}<option {{ "selected" if t == state.xt }}>{{ t }}</option>{% endfor %}</select>
+        </label>
+        <label>Y (the target)
+            <select name="y" onchange="this.form.submit()">
+                {% for c in all_columns %}<option value="{{ c }}" {{ "selected" if c == state.y }}>{{ label(c) }}</option>{% endfor %}
+            </select>
+        </label>
+        <label>Y transform
+            <select name="yt" onchange="this.form.submit()">{% for t in transforms %}<option {{ "selected" if t == state.yt }}>{{ t }}</option>{% endfor %}</select>
+        </label>
+        <label>Colour by
+            <select name="colour" onchange="this.form.submit()">{% for k, v in colour_by.items() %}<option value="{{ k }}" {{ "selected" if k == state.colour }}>{{ v[0] }}</option>{% endfor %}</select>
+        </label>
+    </div>
+    {% if scatter %}
+    <svg class="mh-scatter" viewBox="-60 -10 {{ scatter.width + 80 }} {{ scatter.height + 50 }}" role="img" aria-label="Scatter of {{ state.x }} against {{ state.y }}">
+        <line x1="0" y1="{{ scatter.height }}" x2="{{ scatter.width }}" y2="{{ scatter.height }}" class="ax"/>
+        <line x1="0" y1="0" x2="0" y2="{{ scatter.height }}" class="ax"/>
+        {% for t in scatter.x_ticks %}<text x="{{ t.at }}" y="{{ scatter.height + 16 }}" text-anchor="middle">{{ t.label }}</text>{% endfor %}
+        {% for t in scatter.y_ticks %}<text x="-6" y="{{ t.at + 4 }}" text-anchor="end">{{ t.label }}</text>{% endfor %}
+        {% if scatter.line %}<line x1="{{ scatter.line.x1 }}" y1="{{ scatter.line.y1 }}" x2="{{ scatter.line.x2 }}" y2="{{ scatter.line.y2 }}" class="fit"/>{% endif %}
+        {% for p in scatter.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 7 if p.highlight else 4.5 }}" fill="{{ 'none' if p.highlight else p.fill }}" {% if p.highlight %}stroke="#c62828" stroke-width="2"{% endif %}><title>{{ p.title }}</title></circle>{% endfor %}
+        <text x="{{ scatter.width / 2 }}" y="{{ scatter.height + 36 }}" text-anchor="middle" class="axl">{{ state.x if state.xt == "none" else state.xt ~ "(" ~ state.x ~ ")" }}</text>
+        <text transform="translate(-48 {{ scatter.height / 2 }}) rotate(-90)" text-anchor="middle" class="axl">{{ state.y if state.yt == "none" else state.yt ~ "(" ~ state.y ~ ")" }}</text>
+    </svg>
+    <div class="mh-legend">
+        <span>{{ scatter.colour_label }}:</span>
+        {% for item in scatter.legend %}<span><i style="background: {{ item.fill }}"></i>{{ item.label }}</span>{% endfor %}
+        <span class="mh-right">r = {{ r(scatter.r) }} &middot; n = {{ scatter.n }} &middot; {{ "cell" if pair_level == "cell" else "coating" }} rows</span>
+    </div>
+    {% else %}
+    <p class="mh-empty">Fewer than 3 rows have both X and Y. Pick another pair.</p>
+    {% endif %}
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<h2 class="mh-phase">Training</h2>
+
+<section class="mh-step" aria-labelledby="step-4">
+    <h3 class="mh-stepb" id="step-4"><span class="mh-stepn">4</span>Set up the model</h3>
+    <div class="mh-train">
+        <div>
+            <label>Model
+                <select name="model" onchange="this.form.submit()">
+                    {% for k, m in models.items() %}<option value="{{ k }}" {{ "selected" if k == model_key }}>{{ m.label }}</option>{% endfor %}
+                </select>
+            </label>
+            <p class="mh-note">{{ models[model_key].about }}</p>
+            <span class="mh-lab">Inputs</span>
+            {% for c in input_pool %}
+            <label class="mh-tick"><input type="checkbox" name="inputs" value="{{ c }}" {{ "checked" if c in inputs }}> {{ c }}{% if c == state.x %} <small>(plotted X)</small>{% endif %}{% if c in duplicates %} <span class="mh-dup">duplicate of {{ duplicates[c] }}</span>{% endif %}</label>
+            {% endfor %}
+            <p class="mh-note">Target: {{ target or "choose Y" }} &middot; CV grouped by {{ "coating" if pair_level == "cell" else "mix batch" }}</p>
+        </div>
+
+        <div id="step-5">
+            <h3 class="mh-stepb"><span class="mh-stepn">5</span>Auto-tune, then adjust</h3>
+            {% macro slider(row) %}
+                {% set p = row.param %}
+                <div class="mh-slider">
+                    <div class="mh-sl-top"><span>{{ p.name }}</span><b id="v_{{ p.name }}">{{ "%.3g"|format(row.value) if p.kind in ("log", "float") else row.value }}</b></div>
+                    {% if p.kind == "choice" %}
+                    <select name="hp_{{ p.name }}">{% for o in p.options %}<option {{ "selected" if o == row.value }}>{{ o }}</option>{% endfor %}</select>
+                    {% else %}
+                    <input type="hidden" name="hp_{{ p.name }}" id="hp_{{ p.name }}" value="{{ row.value }}">
+                    <input type="range" min="{{ row.min }}" max="{{ row.max }}" step="{{ row.step }}" value="{{ row.position }}" aria-label="{{ p.name }}" data-name="{{ p.name }}" data-log="{{ 1 if p.kind == 'log' else 0 }}" oninput="mhSlide(this)">
+                    {% endif %}
+                    <div class="mh-note">{{ "log scale " if p.kind == "log" }}{% if p.kind != "choice" %}{{ p.low }} – {{ p.high }}{% endif %}{% if p.note %} &middot; {{ p.note }}{% endif %}</div>
+                </div>
+            {% endmacro %}
+            {% for row in sliders if not row.param.advanced %}{{ slider(row) }}{% endfor %}
+            <details><summary class="mh-note">Advanced</summary>{% for row in sliders if row.param.advanced %}{{ slider(row) }}{% endfor %}</details>
+            <div class="mh-actions">
+                <button type="submit" formaction="/ml-hub/train#step-6" formmethod="post" name="action" value="autotune" class="mh-btn">Auto-tune</button>
+                <button type="submit" formaction="/ml-hub/train#step-6" formmethod="post" name="action" value="train" class="mh-btn ghost">Train with these</button>
+                <span class="mh-note">random search &middot; up to {{ models[model_key].budget }} candidates &middot; grouped nested CV{% if seconds is not none %} &middot; {{ seconds }} s{% endif %}</span>
+            </div>
+        </div>
+
+        <div class="mh-scores">
+            {% if result %}
+            {% if result.mode == "autotune" %}
+            <div class="mh-score"><b>{{ r(result.r2) }}</b>R² (nested CV)</div>
+            <div class="mh-score"><b>{{ r(result.inner_r2) }}</b>R² auto-tuned (inner)</div>
+            {% else %}
+            <div class="mh-score"><b>{{ r(result.r2) }}</b>R² (grouped CV)</div>
+            {% endif %}
+            <div class="mh-score"><b>{{ r(result.baseline_r2) }}</b>Baseline (mean)</div>
+            <div class="mh-score"><b>{{ num(result.mae) }}</b>MAE ± {{ num(result.mae_sd) }}</div>
+            {% else %}
+            <div class="mh-score empty">Scores appear here after Auto-tune or Train.</div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<section class="mh-step" aria-labelledby="step-6">
+    <h3 class="mh-stepb" id="step-6"><span class="mh-stepn">6</span>Judge the result and log it</h3>
+    {% if result %}
+    <div class="mh-judge">
+        <div>
+            <span class="mh-lab">Predicted vs actual (outer folds)</span>
+            {% set pc = charts.predicted %}
+            <svg viewBox="-34 -6 {{ pc.size + 44 }} {{ pc.size + 30 }}" class="mh-pred" role="img" aria-label="Predicted against actual">
+                <line x1="0" y1="{{ pc.size }}" x2="{{ pc.size }}" y2="0" class="fit"/>
+                <line x1="0" y1="{{ pc.size }}" x2="{{ pc.size }}" y2="{{ pc.size }}" class="ax"/>
+                <line x1="0" y1="0" x2="0" y2="{{ pc.size }}" class="ax"/>
+                {% for p in pc.points %}<circle cx="{{ p.x }}" cy="{{ p.y }}" r="3.5" fill="#2e5fa3" fill-opacity="0.75"/>{% endfor %}
+                <text x="0" y="{{ pc.size + 14 }}">{{ pc.low }}</text><text x="{{ pc.size }}" y="{{ pc.size + 14 }}" text-anchor="end">{{ pc.high }}</text>
+                <text x="{{ pc.size / 2 }}" y="{{ pc.size + 24 }}" text-anchor="middle" class="axl">actual</text>
+                <text transform="translate(-22 {{ pc.size / 2 }}) rotate(-90)" text-anchor="middle" class="axl">predicted</text>
+            </svg>
+        </div>
+        <div>
+            {% if result.importance %}
+            <span class="mh-lab">Permutation importance (test folds, MAE increase)</span>
+            {% set top = result.importance[0].value if result.importance[0].value > 0 else 1 %}
+            {% for item in result.importance %}
+            <div class="mh-imp"><span>{{ item.feature }}</span><i style="width: {{ [0, (item.value / top * 160)|round]|max }}px"></i><small>{{ "%.3g"|format(item.value) }}</small></div>
+            {% endfor %}
+            {% endif %}
+            {% for name, title in (("validation", "Validation curve: " ~ charts.validation_param), ("learning", "Learning curve: training rows")) if charts[name] %}
+            {% set c = charts[name] %}
+            <span class="mh-lab">{{ title }}</span>
+            <svg viewBox="-46 -6 {{ c.width + 56 }} {{ c.height + 24 }}" class="mh-curve" role="img" aria-label="{{ title }}">
+                <line x1="0" y1="{{ c.height }}" x2="{{ c.width }}" y2="{{ c.height }}" class="ax"/>
+                <polyline points="{{ c.train }}" class="tr"/><polyline points="{{ c.test }}" class="te"/>
+                <text x="0" y="{{ c.height + 14 }}">{{ c.x_low }}</text><text x="{{ c.width }}" y="{{ c.height + 14 }}" text-anchor="end">{{ c.x_high }}</text>
+                <text x="-4" y="8" text-anchor="end">{{ c.y_high }}</text><text x="-4" y="{{ c.height }}" text-anchor="end">{{ c.y_low }}</text>
+            </svg>
+            {% endfor %}
+            {% if charts.validation or charts.learning %}<p class="mh-note"><span class="mh-key tr"></span>train MAE <span class="mh-key te"></span>test MAE: a wide gap means overfitting.</p>{% endif %}
+        </div>
+        <div>
+            <span class="mh-lab">Run</span>
+            <p class="mh-runtext">Logged to tbl_model_runs as run #{{ run_id }}<br>{{ models[model_key].label }} &middot; {{ inputs|length }} input{{ "s" if inputs|length != 1 }} &middot; n = {{ result.actual|length }}<br>{{ result.folds }} grouped folds &middot; seed 0<br><a href="/ml-hub/runs/{{ run_id }}.json">Download run (JSON)</a></p>
+        </div>
+    </div>
+    {% else %}
+    <p class="mh-empty">Auto-tune or train a model in step 5 to see how well it predicts rows it never saw.</p>
+    {% endif %}
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<section class="mh-step" aria-labelledby="step-7">
+    <h3 class="mh-stepb" id="step-7"><span class="mh-stepn">7</span>Compare models</h3>
+    <div class="mh-bar">
+        <h4>Same data, same target, same folds</h4>
+        <button type="submit" formaction="/ml-hub/train#step-7" formmethod="post" name="action" value="compare" class="mh-btn">Auto-tune all six</button>
+    </div>
+    <p class="mh-note">Runs the auto-tune for every model in turn; allow about a minute.</p>
+    <p class="mh-banner">Experiment {{ experiment or "—" }}: {{ state.project or "all projects" }} &middot; {{ state.chemistry or "all chemistries" }} &middot; {{ state.cell_type or "all cell types" }} &middot; target {{ target or "—" }} &middot; {{ inputs|length }} input{{ "s" if inputs|length != 1 }} &middot; grouped {{ "nested " }}CV, seed 0. Changing any of these starts a new comparison.</p>
+    {% if compare_rows %}
+    <table class="mh-compare">
+        <thead><tr><th>Model</th><th>MAE (outer folds, lower is better)</th><th class="num">MAE ± sd</th><th class="num">R²</th><th class="num">Settings</th><th></th></tr></thead>
+        <tbody>
+        {% for row in compare_rows %}
+            <tr>
+                <td>{{ "★ " if loop.first }}{{ row.label }}</td>
+                <td><div class="mh-cbar"><i style="width: {{ (row.mae * compare_scale)|round }}px" class="{{ 'best' if loop.first }}"></i><em style="left: {{ ((row.mae - row.mae_sd) * compare_scale)|round }}px; width: {{ (2 * row.mae_sd * compare_scale)|round }}px"></em></div></td>
+                <td class="num"><b>{{ num(row.mae) }}</b> ± {{ num(row.mae_sd) }}</td>
+                <td class="num">{{ r(row.r2) }}</td>
+                <td class="num muted">{{ "auto" if row.mode == "autotune" else "manual" }}</td>
+                <td class="num"><a href="{{ open_links[row.key] }}">open</a></td>
+            </tr>
+        {% endfor %}
+        {% if compare_base %}
+            <tr>
+                <td>Baseline (mean)</td>
+                <td><div class="mh-cbar"><i style="width: {{ (compare_base.mae * compare_scale)|round }}px" class="base"></i><em style="left: {{ ((compare_base.mae - compare_base.mae_sd) * compare_scale)|round }}px; width: {{ (2 * compare_base.mae_sd * compare_scale)|round }}px"></em></div></td>
+                <td class="num"><b>{{ num(compare_base.mae) }}</b> ± {{ num(compare_base.mae_sd) }}</td>
+                <td class="num">{{ r(compare_base.r2) }}</td>
+                <td class="num muted">—</td><td></td>
+            </tr>
+        {% endif %}
+        </tbody>
+    </table>
+    <p class="mh-note">Error bars = spread across the outer folds; overlapping bars mean the difference is within noise. ★ = lowest MAE. "open" loads that model's settings into step 5.</p>
+    {% else %}
+    <p class="mh-empty">No runs for this experiment yet. Train a model, or auto-tune all six.</p>
+    {% endif %}
+</section>
+</form>
+<script>
+function mhSlide(input) {
+    var value = parseFloat(input.value);
+    if (input.dataset.log === "1") { value = Math.pow(10, value); }
+    var shown = input.dataset.log === "1" ? value.toPrecision(3) : String(+value.toPrecision(3));
+    document.getElementById("hp_" + input.dataset.name).value = value;
+    document.getElementById("v_" + input.dataset.name).textContent = shown;
+}
+</script>
+{% endblock %}
