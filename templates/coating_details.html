@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ coating.coating_id }} — {{ tabs[tab] }}{% endblock %}
+{% block content %}
+{% macro num(value, places=1) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+{% include "_coating_head.html" %}
+
+{% if tab == "overview" %}
+<div class="cd-grid">
+    <div class="result">
+        <div class="row"><span class="label">Coating ID</span><span class="value mono">{{ coating.coating_id }}</span></div>
+        <div class="row"><span class="label">Material</span><span class="value"><a href="/card/{{ coating.material_id }}">{{ coating.material_id }}</a></span></div>
+        <div class="row"><span class="label">Mix batch</span><span class="value">{% if coating.mixing_id %}<a href="/mixing">{{ coating.mixing_id }}</a>{% else %}—{% endif %}</span></div>
+        <div class="row"><span class="label">Foil</span><span class="value">{{ coating.foil_id or "—" }}</span></div>
+        <div class="row"><span class="label">Project</span><span class="value">{{ coating.project or "—" }}</span></div>
+        <div class="row"><span class="label">Coating date</span><span class="value">{{ coating.coating_date or "—" }}</span></div>
+        <div class="row"><span class="label">Made by</span><span class="value">{{ coating.made_by or "—" }}</span></div>
+        <div class="row"><span class="label">Notes</span><span class="value">{{ coating.notes or "—" }}</span></div>
+    </div>
+    <div class="result">
+        <h4 style="margin-top: 0;">Key parameters</h4>
+        <div class="cd-tiles">
+            <div class="cd-tile"><div class="cd-tv">{{ num(coating.gsm) }}<small> g/m²</small></div><div class="cd-tl">Coat weight</div></div>
+            <div class="cd-tile"><div class="cd-tv">{{ num(final.thickness_um, 0) }}<small> µm</small></div><div class="cd-tl">Thickness, calendered</div></div>
+            <div class="cd-tile"><div class="cd-tv">{{ num(final.density, 2) }}<small> g/cm³</small></div><div class="cd-tl">Electrode density</div></div>
+            {% if final.porosity is not none %}
+            <div class="cd-tile"><div class="cd-tv">{{ num(final.porosity) }}<small> %</small></div><div class="cd-tl">Porosity</div></div>
+            {% else %}
+            <div class="cd-tile"><div class="cd-tv">{{ num(coating.entered_porosity) }}<small> %</small></div><div class="cd-tl">Porosity{% if coating.entered_porosity is not none %} (entered){% endif %}</div></div>
+            {% endif %}
+        </div>
+
+        <h4>Data recorded</h4>
+        <div class="cd-status">
+            {% set drying_done = dryings or passes %}
+            {% for key, label in tabs.items() if key != "overview" %}
+            {% if key == "drying" %}{% set href = "/coatings/" ~ coating.coating_id ~ "/process" %}
+            {% else %}{% set href = "/coatings/" ~ coating.coating_id ~ "/details?tab=" ~ key %}{% endif %}
+            <a class="cd-st" href="{{ href }}">
+                <b>{{ label }}</b>
+                {% if key == "drying" %}
+                <span class="cd-dot {{ 'ok' if drying_done else 'none' }}"></span>{{ dryings | length }} drying, {{ passes | length }} {{ 'pass' if passes | length == 1 else 'passes' }}
+                {% else %}
+                <span class="cd-dot none"></span>Not set up yet
+                {% endif %}
+            </a>
+            {% endfor %}
+            {% set used = usage.slp + usage.coincell + usage.mlp %}
+            <div class="cd-st"><b>Used in</b><span class="cd-dot {{ 'ok' if used else 'none' }}"></span>{{ usage.mlp }} MLP · {{ usage.slp }} SLP · {{ usage.coincell }} coin cell</div>
+        </div>
+
+        {% if scans %}
+        <h4>Coat weight gauge (Mesys)</h4>
+        <table class="cd-table">
+            <thead><tr><th>Scan</th><th>Gauge</th><th>Started</th><th>Mean</th><th>CV (%)</th><th>File</th></tr></thead>
+            <tbody>
+                {% for s in scans %}
+                <tr>
+                    <td>{{ s.scan_id }}</td><td>{{ s.gauge }}</td>
+                    <td>{{ s.started_at.strftime("%d %b %Y") if s.started_at else "—" }}</td>
+                    <td>{{ num(s.mean_value, 2) }}{% if s.unit %} {{ s.unit }}{% endif %}</td>
+                    <td>{{ num(s.cv_percent, 2) }}</td>
+                    <td class="mono small">{{ s.source_filename or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="muted small"><a href="/mesys">Open the Mesys page &rarr;</a></p>
+        {% endif %}
+    </div>
+</div>
+{% else %}
+<div class="result">
+    {% if import_note %}<p class="cd-note">{{ import_note }}</p>{% endif %}
+    <h4 style="margin-top: 0;">{{ tabs[tab] }}</h4>
+    <p class="muted">No data entry for this tab yet. It will hold:</p>
+    <ul class="cd-planned">
+        {% for field in planned %}<li>{{ field }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endblock %}

@@ -2,12 +2,8 @@
 {% block title %}{{ coating.coating_id }} — Drying, calendering and porosity{% endblock %}
 {% block content %}
 {% macro num(value, places=1) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
-<p class="muted"><a href="/card/{{ coating.coating_id }}">&larr; {{ coating.coating_id }} card</a></p>
-<h1>Drying, calendering and porosity — <span class="mono">{{ coating.coating_id }}</span></h1>
-<p class="muted">
-    Material {{ coating.material_id }} · mix {{ coating.mixing_id or "not linked" }} ·
-    coat weight {{ num(coating.gsm) }} g/m²
-</p>
+{% include "_coating_head.html" %}
+<p class="muted">Coat weight {{ num(coating.gsm) }} g/m²</p>
 
 
 {% include "_process_flow_css.html" %}

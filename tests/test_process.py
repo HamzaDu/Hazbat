@@ -505,3 +505,53 @@ def test_the_model_tab_is_on_the_process_page(client, coating):
     text = client.get("/process").text
     assert 'data-view="model"' in text
     assert 'id="pmTrain"' in text
+
+
+# --- Detail page -------------------------------------------------------------------
+
+
+@needs_database
+def test_card_has_one_details_button_and_no_process_link(client, coating):
+    text = client.get(f"/card/{coating}").text
+    assert f'href="/coatings/{coating}/details"' in text
+    assert "Drying, calendering &amp; porosity" not in text
+
+
+@needs_database
+def test_details_overview_shows_the_tabs_and_coating(client, coating):
+    anonymous = TestClient(main.app, follow_redirects=False)
+    assert anonymous.get(f"/coatings/{coating}/details").status_code in (302, 303, 307)
+    text = client.get(f"/coatings/{coating}/details").text
+    labels = ["Overview", "Coating process", "Drying &amp; calendering", "SEM"]
+    labels += ["AMBIC", "Scantech", "Electrode properties", "QC &amp; release"]
+    positions = [text.index(f">{label}</a>") for label in labels]
+    assert positions == sorted(positions)
+    assert f'href="/coatings/{coating}/process"' in text
+    assert "Key parameters" in text
+    assert "150.0" in text  # coat weight
+
+
+@needs_database
+def test_details_planned_tabs_list_their_fields(client, coating):
+    text = client.get(f"/coatings/{coating}/details?tab=ambic").text
+    assert "export format still has to be confirmed" in text
+    assert 'aria-current="page">AMBIC' in text
+    text = client.get(f"/coatings/{coating}/details?tab=properties").text
+    assert "peel strength" in text
+
+
+@needs_database
+def test_details_drying_tab_is_the_process_page(client, coating):
+    response = client.get(f"/coatings/{coating}/details?tab=drying")
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/coatings/{coating}/process"
+    text = client.get(page_url(coating)).text
+    assert 'aria-current="page">Drying &amp; calendering' in text
+
+
+@needs_database
+def test_details_unknown_tab_or_coating(client, coating):
+    text = client.get(f"/coatings/{coating}/details?tab=nonsense").text
+    assert "Key parameters" in text
+    assert client.get("/coatings/CAT-NO-SUCH-C001/details").status_code == 404
+    assert client.get("/coatings/CAT-NMC-001/details").status_code == 404

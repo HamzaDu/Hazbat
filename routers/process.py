@@ -1,10 +1,11 @@
-"""Drying, calendering and porosity of a coating.
+"""Drying, calendering and porosity of a coating, and the coating's tabbed detail page.
 
 GET  /process                        every coating's mixing, drying and calendering
 GET  /process/dataset.csv            the same as a CSV
 GET  /api/process/model              train a model on those rows (target, project)
 POST /api/process/predict            what the model expects for a planned process
-GET  /coatings/{id}/process          one coating's page (process.html)
+GET  /coatings/{id}/details?tab=...  one coating's detail page (coating_details.html)
+GET  /coatings/{id}/process          its drying and calendering tab (process.html)
 POST /coatings/{id}/foil             choose the foil
 POST /coatings/{id}/drying           add a drying record
 POST /coatings/{id}/calendering      add a calendering pass
@@ -23,10 +24,14 @@ from core.db import get_connection
 from core.templates import templates
 from services.overview import visible_projects
 from services.process import (
+    DETAIL_TABS,
+    IMPORT_NOTES,
+    PLANNED_FIELDS,
     RECORD_TABLES,
     ProcessError,
     add_calendering,
     add_drying,
+    build_details,
     build_process,
     delete_record,
     record_coating,
@@ -77,6 +82,8 @@ def render_page(request: Request, coating_id: str, error=None, success=None):
     page["error"] = error
     page["success"] = success
     page["full_name"] = current_user(request).get("full_name")
+    page["tabs"] = DETAIL_TABS
+    page["tab"] = "drying"
     return templates.TemplateResponse(request, "process.html", page)
 
 
@@ -153,6 +160,30 @@ def process_predict(request: Request, body: Annotated[dict, Body()]):
         return predict(rows, str(body.get("target") or ""), inputs)
     except ModelError as e:
         return JSONResponse({"error": str(e)}, status_code=422)
+
+
+@router.get("/coatings/{coating_id}/details", response_class=HTMLResponse)
+def details_page(request: Request, coating_id: str, tab: str = "overview"):
+    """A coating's detail page, one tab at a time. The drying and calendering
+    tab is the process page; an unknown tab shows the overview.
+    """
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    if not coating_allowed(request, coating_id):
+        return HTMLResponse("Coating not found.", status_code=404)
+    if tab == "drying":
+        return RedirectResponse(f"/coatings/{coating_id}/process", status_code=303)
+    if tab not in DETAIL_TABS:
+        tab = "overview"
+    page = build_details(coating_id)
+    if not page:
+        return HTMLResponse("Coating not found.", status_code=404)
+    page["tabs"] = DETAIL_TABS
+    page["tab"] = tab
+    page["planned"] = PLANNED_FIELDS.get(tab)
+    page["import_note"] = IMPORT_NOTES.get(tab)
+    return templates.TemplateResponse(request, "coating_details.html", page)
 
 
 @router.get("/coatings/{coating_id}/process", response_class=HTMLResponse)

@@ -1,0 +1,14 @@
+{# Title and tab bar of a coating's detail page. Needs coating, tabs and tab. #}
+<p class="muted small"><a href="/card/{{ coating.coating_id }}">&larr; Card and QR</a></p>
+<h1 class="cd-title">{{ coating.coating_id }}</h1>
+<p class="muted">
+    Coating · material <a href="/card/{{ coating.material_id }}">{{ coating.material_id }}</a> ·
+    mix {{ coating.mixing_id or "not linked" }} · project {{ coating.project or "—" }}
+</p>
+<div class="cd-tabs" role="navigation" aria-label="Coating details">
+    {% for key, label in tabs.items() %}
+    {% if key == "drying" %}{% set href = "/coatings/" ~ coating.coating_id ~ "/process" %}
+    {% else %}{% set href = "/coatings/" ~ coating.coating_id ~ "/details?tab=" ~ key %}{% endif %}
+    <a class="cd-tab{% if key == tab %} on{% endif %}" href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</div>
