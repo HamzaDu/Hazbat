@@ -309,3 +309,106 @@ def delete_step(step_id: int) -> bool:
         cur.close()
         conn.close()
     return deleted
+
+
+# --- Material detail page -------------------------------------------------------
+
+# Tabs of a material's detail page, in order. "synthesis" is the synthesis page.
+MATERIAL_TABS = {
+    "overview": "Overview",
+    "synthesis": "Synthesis route",
+    "coa": "CoA",
+    "psd": "PSD",
+    "bet": "BET",
+    "sem": "SEM",
+    "composition": "Composition & structure",
+    "physical": "Physical properties",
+}
+
+# What each tab that has no data entry yet will hold; its page lists these so the
+# gap is visible. Input forms and file parsers come later.
+MATERIAL_PLANNED_FIELDS = {
+    "psd": [
+        "Method (laser diffraction) and instrument",
+        "Dispersant and sample preparation",
+        "D10, D50, D90 and span",
+        "Raw distribution file",
+    ],
+    "bet": [
+        "Specific surface area (m²/g)",
+        "Method: N₂ multi-point BET, degas temperature and time",
+        "Pore volume and average pore size (BJH)",
+        "Raw isotherm file",
+    ],
+    "sem": [
+        "Image files: magnification, detector and voltage",
+        "Morphology: primary and secondary particle size, cracking, coating layer",
+    ],
+    "composition": [
+        "ICP-OES: metal ratios (e.g. Ni / Mn / Co / Li) and impurities (Na, Fe, S)",
+        "XRD: phase, lattice parameters, I(003)/I(104) cation mixing",
+        "Residual lithium (LiOH, Li₂CO₃) by titration",
+    ],
+    "physical": [
+        "Tap density (g/cm³)",
+        "Moisture by Karl Fischer (ppm)",
+        "pH of a water slurry",
+    ],
+}
+
+
+def material_record(cur, material_id):
+    """The material's own fields, or None if it does not exist."""
+    cur.execute(
+        "SELECT material_id, chemistry, supplier, date_received, quantity_kg, "
+        "location, availability, notes, true_density_g_cm3 "
+        "FROM tbl_materials WHERE material_id = %s",
+        (material_id,),
+    )
+    row = cur.fetchone()
+    if not row:
+        return None
+    return {
+        "material_id": row[0],
+        "chemistry": row[1],
+        "supplier": row[2],
+        "date_received": row[3],
+        "quantity_kg": to_float(row[4]),
+        "location": row[5],
+        "availability": row[6],
+        "notes": row[7],
+        "true_density": to_float(row[8]),
+    }
+
+
+def material_usage(cur, material_id):
+    """How many mixing runs and coatings used the material."""
+    cur.execute(
+        "SELECT (SELECT count(DISTINCT mixing_id) FROM tbl_mixing_ingredient "
+        "WHERE material_id = %s), "
+        "(SELECT count(*) FROM tbl_coating WHERE material_id = %s)",
+        (material_id, material_id),
+    )
+    mixes, coatings = cur.fetchone()
+    return {"mixes": mixes, "coatings": coatings}
+
+
+def build_material_details(material_id):
+    """Everything the material detail page shows, or None if there is no such
+    material. The CoA is added by the router (services/coa.py).
+    """
+    conn = get_connection(read_only=True)
+    cur = conn.cursor()
+    try:
+        material = material_record(cur, material_id)
+        if not material:
+            return None
+        usage = material_usage(cur, material_id)
+    finally:
+        cur.close()
+        conn.close()
+    return {
+        "material": material,
+        "usage": usage,
+        "step_count": len(list_steps(material_id)),
+    }
