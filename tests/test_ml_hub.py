@@ -318,3 +318,118 @@ def test_training_logs_a_run_and_compares(client, synthetic_tables):  # noqa: F8
     )
     assert "★ Elastic Net" in page.text and "Baseline (mean)" in page.text
     assert client.get("/ml-hub/runs/999999.json").status_code == 404
+
+
+# --- Configuration and predictions ----------------------------------------------------
+
+
+def test_a_configuration_round_trips():
+    from services.ml_hub import load_config, state_config
+
+    s = state(
+        "rows=coatings&project=LEAP&mode=within&stages=mixing&rp=active_pct"
+        "&derived=active_pct|sqrt&x=active_pct&y=cycle_life&yt=log10&model=svr"
+        "&hp_C=3.5&inputs=active_pct&inputs=log_var_dq"
+    )
+    loaded = load_config(state_config(s))
+    for key in (
+        "rows",
+        "project",
+        "mode",
+        "stages",
+        "row_params",
+        "derived",
+        "x",
+        "y",
+        "yt",
+        "model",
+        "inputs",
+    ):
+        assert loaded[key] == s[key]
+    assert loaded["hp"] == {"C": "3.5"}
+
+
+def test_a_run_download_loads_and_junk_is_refused():
+    from services.ml_hub import ConfigError, load_config, state_config
+
+    run = {"run_id": 1, "params": {"config": state_config(state("x=active_pct"))}}
+    assert load_config(run)["x"] == "active_pct"
+    with pytest.raises(ConfigError):
+        load_config({"x": "active_pct"})
+    with pytest.raises(ConfigError):
+        load_config([1, 2])
+    bad = state_config(state())
+    bad["x"] = "porosity; DROP TABLE"
+    assert load_config(bad)["x"] == ""
+
+
+def test_predictions_back_transform_and_typed_values():
+    from services.ml_hub import back_transform, manual_value
+
+    assert back_transform(2.0, "log10") == pytest.approx(100.0)
+    assert back_transform(3.0, "sqrt") == pytest.approx(9.0)
+    assert back_transform(1.0, "rank") is None
+    assert manual_value("100", "log10") == pytest.approx(2.0)
+    assert manual_value("-1", "log10") is None
+    assert manual_value("abc", "none") is None
+    assert manual_value("5", "standardise") is None
+
+
+def test_predict_refits_and_gives_a_range():
+    X, y, groups, _ = model_rows()
+    result = models.predict(
+        "gaussian_process",
+        models.read_params("gaussian_process", {}),
+        X,
+        y,
+        groups,
+        X[:3],
+    )
+    assert len(result["predicted"]) == 3 and len(result["std"]) == 3
+    assert result["mae"] > 0 and result["n_train"] == len(y)
+    assert np.allclose(result["predicted"], y[:3], atol=0.2)
+
+
+@needs_database
+def test_step_8_predicts_missing_rows_and_typed_values(
+    client,  # noqa: F811
+    synthetic_tables,
+    monkeypatch,
+):
+    data = synthetic()
+    cells = data[1].copy()
+    cells.loc[cells.index[:3], "cycle_life"] = np.nan  # still cycling
+    monkeypatch.setattr(hub_router, "load_tables", lambda allowed: (data[0], cells))
+    form = {
+        "x": "active_pct",
+        "y": "cycle_life",
+        "yt": "log10",
+        "model": "elastic_net",
+        "inputs": ["active_pct", "log_var_dq"],
+        "pv_active_pct": "80",
+        "pv_log_var_dq": "-2.8",
+        "action": "predict",
+    }
+    response = client.post("/ml-hub/train", data=form)
+    assert response.status_code == 200
+    assert "COAT-00-CC-0" in response.text
+    assert "for your values" in response.text
+    assert "run #" not in response.text  # predictions are not logged
+
+
+@needs_database
+def test_configuration_export_and_load(client):  # noqa: F811
+    exported = client.get("/ml-hub/config.json?x=active_pct&y=cycle_life&model=knn")
+    assert exported.status_code == 200
+    assert "attachment" in exported.headers["content-disposition"]
+    body = exported.content
+    loaded = client.post(
+        "/ml-hub/config", files={"config_file": ("c.json", body, "application/json")}
+    )
+    assert loaded.status_code == 303
+    assert "x=active_pct" in loaded.headers["location"]
+    assert "model=knn" in loaded.headers["location"]
+    refused = client.post(
+        "/ml-hub/config", files={"config_file": ("c.json", b"not json", "text/plain")}
+    )
+    assert refused.status_code == 200 and "not valid JSON" in refused.text

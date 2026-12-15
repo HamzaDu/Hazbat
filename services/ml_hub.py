@@ -1027,3 +1027,110 @@ def curve_chart(points, x_key, log=False, width=260, height=120):
         "y_low": short(y_low),
         "y_high": short(y_high),
     }
+
+
+# --- Configuration export and import
+# ---------------------------------------------------
+
+CONFIG_KEY = "hazbat_ml_hub_config"
+CONFIG_VERSION = 1
+MULTI_KEYS = ("stages", "row_stages", "col_stages", "rp", "cp", "inputs", "derived")
+
+
+class Pairs:
+    """Read-only (key, value) pairs with get, getlist and items, like a query string, so
+    parse_state reads a loaded configuration the same way as a request."""
+
+    def __init__(self, pairs):
+        self.pairs = [(str(k), str(v)) for k, v in pairs]
+
+    def get(self, key, default=None):
+        for k, v in self.pairs:
+            if k == key:
+                return v
+        return default
+
+    def getlist(self, key):
+        return [v for k, v in self.pairs if k == key]
+
+    def items(self):
+        return list(self.pairs)
+
+
+def state_config(state):
+    """The page's settings as a JSON-ready dict that load_config() turns back into
+    them."""
+    config = {CONFIG_KEY: CONFIG_VERSION, "hp": dict(state["hp"])}
+    for key, value in state_pairs(state):
+        if key.startswith("hp_"):
+            continue
+        if key in MULTI_KEYS:
+            config.setdefault(key, []).append(value)
+        else:
+            config[key] = value
+    return config
+
+
+class ConfigError(ValueError):
+    """The uploaded file is not an ML Hub configuration; shown to the user."""
+
+
+def load_config(data):
+    """Settings from an exported configuration, or from a run download (which carries
+    its configuration under params.config). Unknown keys and values are dropped by
+    parse_state, as for a request."""
+    if isinstance(data, dict) and isinstance(data.get("params"), dict):
+        data = data["params"].get("config") or data
+    if not isinstance(data, dict) or data.get(CONFIG_KEY) != CONFIG_VERSION:
+        raise ConfigError(
+            "That file is not an ML Hub configuration. Use Export configuration, or a "
+            "run download from step 6."
+        )
+    pairs = []
+    for key, value in data.items():
+        if key in (CONFIG_KEY, "hp"):
+            continue
+        values = value if isinstance(value, list) else [value]
+        for item in values[:40]:
+            if isinstance(item, (str, int, float)):
+                pairs.append((key, item))
+    hp = data.get("hp") if isinstance(data.get("hp"), dict) else {}
+    for key, value in hp.items():
+        if isinstance(value, (str, int, float)):
+            pairs.append(("hp_" + str(key), value))
+    return parse_state(Pairs(pairs))
+
+
+# --- Predictions
+# -----------------------------------------------------------------------
+
+
+def back_transform(value, how):
+    """A prediction in the target's own units, or None if the transform cannot be
+    undone (standardise and rank depend on the whole cohort)."""
+    if value is None:
+        return None
+    if how == "none":
+        return float(value)
+    if how == "log10":
+        return float(10**value)
+    if how == "sqrt":
+        return float(value**2) if value >= 0 else 0.0
+    return None
+
+
+def manual_value(text, how):
+    """A typed-in input value with the X transform applied, or None if unusable."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        return None
+    if math.isnan(value) or math.isinf(value):
+        return None
+    if how == "log10":
+        return math.log10(value) if value > 0 else None
+    if how == "sqrt":
+        return math.sqrt(value) if value >= 0 else None
+    if how in ("standardise", "rank"):
+        return None
+    return value

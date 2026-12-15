@@ -22,6 +22,8 @@ MAX_FOLDS = 5
 INNER_FOLDS = 3
 MIN_ROWS = 8
 MIN_GROUPS = 3
+# GP length scales on standardised inputs: shorter than 0.05 sd only memorises rows
+LENGTH_BOUNDS = (0.05, 1e3)
 
 
 class HubError(ValueError):
@@ -218,7 +220,7 @@ MODELS = {
                 default="rbf",
                 options=("rbf", "matern15", "matern25"),
             ),
-            Param("noise", "log", 1e-4, 1.0, 1e-2, note="noise floor"),
+            Param("noise", "log", 1e-4, 1.0, 0.1, note="noise floor"),
             Param("n_restarts", "int", 0, 5, 1, advanced=True),
         ),
     },
@@ -294,10 +296,12 @@ def make_estimator(key, params, n_features=1, n_train=None):
     else:
         scales = np.ones(n_features)
         if p["kernel"] == "rbf":
-            base = RBF(length_scale=scales)
+            base = RBF(length_scale=scales, length_scale_bounds=LENGTH_BOUNDS)
         else:
             base = Matern(
-                length_scale=scales, nu=1.5 if p["kernel"] == "matern15" else 2.5
+                length_scale=scales,
+                length_scale_bounds=LENGTH_BOUNDS,
+                nu=1.5 if p["kernel"] == "matern15" else 2.5,
             )
         model = GaussianProcessRegressor(
             kernel=ConstantKernel() * base,
@@ -586,7 +590,9 @@ def clean(value):
     return value
 
 
-def log_run(key, result, experiment, target, inputs, n_groups, group_word, mode, y):
+def log_run(
+    key, result, experiment, target, inputs, n_groups, group_word, mode, y, config=None
+):
     """Save a run to tbl_model_runs and return its run_id."""
     spec = model_spec(key)
     split = (
@@ -629,6 +635,7 @@ def log_run(key, result, experiment, target, inputs, n_groups, group_word, mode,
         "experiment": experiment,
         "seed": SEED,
         "hyperparameters": {k: clean(v) for k, v in result["params"].items()},
+        "config": config,
     }
     return record_run(shared, params=params, data_source="ml_hub")
 
@@ -665,6 +672,32 @@ def comparison(experiment):
             }
     rows.sort(key=lambda r: r["mae"] if r["mae"] is not None else math.inf)
     return rows, baseline_row
+
+
+@quiet
+def predict(key, params, X, y, groups, X_new):
+    """Refit one setting on every row and predict X_new. The typical error is the
+    grouped-CV MAE of the same setting; the GP also gives its own standard deviation."""
+    folds, _ = outer_folds(groups)
+    maes = []
+    for train_rows, test in folds.split(X, y, groups):
+        model = make_estimator(key, params, X.shape[1], len(train_rows))
+        model.fit(X[train_rows], y[train_rows])
+        maes.append(float(np.mean(np.abs(y[test] - model.predict(X[test])))))
+    model = make_estimator(key, params, X.shape[1], len(y))
+    model.fit(X, y)
+    result = {"mae": float(np.mean(maes)), "n_train": len(y), "std": None}
+    if len(X_new) == 0:
+        result["predicted"] = []
+        return result
+    if key == "gaussian_process":
+        scaler, gp = model.steps[0][1], model.steps[1][1]
+        mean, std = gp.predict(scaler.transform(X_new), return_std=True)
+        result["predicted"] = [float(v) for v in mean]
+        result["std"] = [float(v) for v in std]
+    else:
+        result["predicted"] = [float(v) for v in model.predict(X_new)]
+    return result
 
 
 def timed(function, *args):

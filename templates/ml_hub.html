@@ -4,6 +4,10 @@
 {#- One form drives the page: steps 1-4 reload it (GET), the training buttons post it. -#}
 {% macro r(value) %}{% if value is none %}—{% else %}{{ "%.2f"|format(value) }}{% endif %}{% endmacro %}
 {% macro num(value, places=3) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+<form class="mh mh-load" method="post" action="/ml-hub/config" enctype="multipart/form-data">
+    <a class="mh-btn ghost" href="{{ config_url }}" download>Export configuration</a>
+    <label class="mh-btn ghost">Load configuration<input type="file" name="config_file" accept=".json,application/json" onchange="this.form.submit()"></label>
+</form>
 <form class="mh" id="hub" method="get" action="/ml-hub">
 {% for value in derived_values %}<input type="hidden" name="derived" value="{{ value }}">{% endfor %}
 {% if state.cell %}<input type="hidden" name="cell" value="{{ state.cell }}">{% endif %}
@@ -359,6 +363,48 @@
     {% else %}
     <p class="mh-empty">No runs for this experiment yet. Train a model, or auto-tune all six.</p>
     {% endif %}
+</section>
+<div class="mh-arrow" aria-hidden="true">&darr;</div>
+
+<section class="mh-step" aria-labelledby="step-8">
+    <h3 class="mh-stepb" id="step-8"><span class="mh-stepn">8</span>Predict</h3>
+    <p class="mh-note" style="margin-top: 0">Refits {{ models[model_key].label }} with the step 5 settings on every row that has Y, then predicts. The range is ± the grouped-CV MAE of that setting.</p>
+    <div class="mh-predict">
+        <div>
+            <span class="mh-lab">Try your own values</span>
+            {% if manual_ok %}
+            {% for c in inputs %}
+            <label class="mh-pv">{{ c }}{% if c == state.x and state.xt != "none" %} <small>(raw; {{ state.xt }} applied)</small>{% endif %}
+                <input type="text" inputmode="decimal" name="pv_{{ c }}" value="{{ manual.get(c, "") }}" autocomplete="off">
+            </label>
+            {% endfor %}
+            {% else %}
+            <p class="mh-note">Typed-in values need X transform none, log10 or sqrt: standardise and rank depend on the whole cohort.</p>
+            {% endif %}
+            <button type="submit" formaction="/ml-hub/train#step-8" formmethod="post" name="action" value="predict" class="mh-btn">Predict</button>
+        </div>
+        <div>
+            {% if prediction %}
+            {% macro shown(e) %}{% if prediction.back %}<b>{{ "%.4g"|format(e.shown) }}</b> <small>({{ "%.4g"|format(e.low) }} – {{ "%.4g"|format(e.high) }})</small>{% else %}<b>{{ "%.3g"|format(e.value) }}</b> <small>± {{ "%.3g"|format(prediction.mae) }}</small>{% endif %}{% if e.std is not none %} <small>· GP sd {{ "%.3g"|format(e.std) }}</small>{% endif %}{% endmacro %}
+            {% if prediction.manual_error %}<p class="mh-error">{{ prediction.manual_error }}</p>{% endif %}
+            {% if prediction.manual %}
+            <div class="mh-score"><span>Predicted {{ prediction.units }} for your values</span>{{ shown(prediction.manual) }}</div>
+            {% endif %}
+            <span class="mh-lab">Rows in this cohort with every input but no {{ prediction.units }} ({{ prediction.rows|length }}{{ "+" if prediction.more }})</span>
+            {% if prediction.rows %}
+            <table class="mh-compare">
+                <thead><tr><th>{{ "Cell" if pair_level == "cell" else "Coating" }}</th><th class="num">Predicted {{ prediction.units }}</th></tr></thead>
+                <tbody>{% for e in prediction.rows %}<tr><td>{{ e.id }}</td><td class="num">{{ shown(e) }}</td></tr>{% endfor %}</tbody>
+            </table>
+            {% else %}
+            <p class="mh-empty">None: every row with these inputs already has Y.</p>
+            {% endif %}
+            <p class="mh-note">Trained on {{ prediction.n_train }} rows. Treat predictions outside the training range with care.</p>
+            {% else %}
+            <p class="mh-empty">Press Predict to forecast rows still missing Y (for example cells still cycling) and any values you type in.</p>
+            {% endif %}
+        </div>
+    </div>
 </section>
 </form>
 <script>
