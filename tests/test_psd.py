@@ -15,6 +15,7 @@ from services.psd import (
     PsdError,
     auto_match,
     build_samples,
+    cell_text,
     display_name,
     qc_status,
     read_workbook,
@@ -175,6 +176,24 @@ def test_records_without_an_average_are_samples_without_runs():
     samples = build_samples(sheet, auto_match(sheet))
     assert [s["sample_name"] for s in samples] == ["A", "B"]
     assert all(s["variability"] is None for s in samples)
+
+
+def test_non_breaking_spaces_become_spaces():
+    assert cell_text("Hydro\xa0EV ") == "Hydro EV"
+
+
+@needs_database
+def test_text_is_sent_as_utf8():
+    from services.psd import get_connection
+
+    conn = get_connection(read_only=True)
+    try:
+        assert conn.encoding == "UTF8"
+        cur = conn.cursor()
+        cur.execute("SELECT %s", ("Hydro\xa0EV µm",))
+        assert cur.fetchone()[0] == "Hydro\xa0EV µm"
+    finally:
+        conn.close()
 
 
 @pytest.mark.parametrize(

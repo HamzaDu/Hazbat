@@ -27,7 +27,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from core.db import get_connection
+from core.db import get_connection as db_connection
 
 PENDING_DIR = Path("uploads/psd/pending")
 PENDING_MAX_AGE_S = 24 * 3600
@@ -126,6 +126,15 @@ TOKEN_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 AVERAGE_PATTERN = re.compile(r"^Average of '(.*)'$")
 
 
+def get_connection(read_only=False):
+    """A connection that sends and reads text as UTF-8. Mastersizer files hold µ and
+    non-breaking spaces, and a database created as SQL_ASCII would otherwise make
+    psycopg2 encode them as ASCII and fail."""
+    conn = db_connection(read_only=read_only)
+    conn.set_client_encoding("UTF8")
+    return conn
+
+
 class PsdError(ValueError):
     """A file or an import was rejected; the message is shown to the user."""
 
@@ -156,7 +165,7 @@ def cell_text(value) -> str:
         return value.strftime("%d/%m/%Y")
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
-    return str(value).strip()
+    return str(value).replace("\xa0", " ").strip()
 
 
 def find_bins(headers):
@@ -488,7 +497,9 @@ def insert(cur, material_id, values, parent_id, iso, usp, filename) -> int:
     for column in STORED_COLUMNS:
         columns.append(column)
         value = values.get(column)
-        params.append(json.dumps(value) if column == "extra" else value)
+        params.append(
+            json.dumps(value, ensure_ascii=False) if column == "extra" else value
+        )
     placeholders = ", ".join(["%s"] * len(columns))
     cur.execute(
         f"INSERT INTO tbl_psd_measurement ({', '.join(columns)}) "
