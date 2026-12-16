@@ -11,6 +11,12 @@
         <p style="margin: 5px 0 0; font-size: 14px; opacity: 0.85;">{{ record_type | capitalize }}</p>
     </div>
 
+    {% if record_type in ("coating", "material") %}
+    <div class="card-action">
+        <a class="card-button" href="/{{ record_type }}s/{{ record_id }}/details">View {{ record_type }} details <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    {% endif %}
+
     <div style="padding: 22px; background: white;">
         {% for key, value in record.items() %}
         <div class="row"><span class="label">{{ key }}</span><span class="value">{{ value if value is not none else "—" }}</span></div>
@@ -31,63 +37,10 @@
         {% if record_type in ("slp", "coincell", "mlp") %}
         <a href="/card/{{ record_id }}/lineage" style="display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 600; color: #2e5fa3;">Open lineage &amp; passport card →</a>
         {% endif %}
-        {% if record_type == "coating" %}
-        <a href="/coatings/{{ record_id }}/process" style="display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 600; color: #2e5fa3;">Drying, calendering &amp; porosity →</a>
-        {% endif %}
-        {% if record_type == "material" %}
-        <a href="/materials/{{ record_id }}/synthesis" style="display: inline-block; margin-top: 6px; font-size: 14px; font-weight: 600; color: #2e5fa3;">Synthesis route →</a>
-        {% endif %}
             <div class="card-logo"><img src="/static/img/wmg-black.png" alt="WMG, University of Warwick"></div>
     </div>
 </div>
 {% if record_type == "material" and request.session.get("user_id") %}{{ coa_ui.coa_modal() }}{% endif %}
-<div id="cyclingSection" style="display:none; margin-top: 24px;">
-    <div class="result">
-        <h4>Cycling Data</h4>
-        <canvas id="cyclingChart"></canvas>
-    </div>
-</div>
-
-<script>
-    // Capacity per discharge from the latest uploaded cycling file (same data as the graph page)
-    fetch(`/api/cycling/{{ record_id }}/summary`)
-        .then(res => {
-            if (!res.ok) throw new Error('No cycling data');
-            return res.json();
-        })
-        .then(data => {
-            const discharge = data.discharge_capacity_mah || [];
-            if (!discharge.length) return;
-            document.getElementById('cyclingSection').style.display = 'block';
-            new Chart(document.getElementById('cyclingChart'), {
-                type: 'line',
-                data: {
-                    labels: discharge.map((_, i) => i + 1),
-                    datasets: [{
-                        label: 'Discharge capacity (mAh)',
-                        data: discharge,
-                        borderColor: '#2e5fa3',
-                        backgroundColor: 'rgba(46,95,163,0.08)',
-                        fill: true,
-                        tension: 0.1,
-                        pointRadius: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    plugins: { legend: { display: true } },
-                    scales: {
-                        x: { title: { display: true, text: 'Discharge #' } },
-                        y: { title: { display: true, text: 'Capacity (mAh)' } }
-                    }
-                }
-            });
-        })
-        .catch(() => {
-            // No cycling data for this record — section stays hidden
-        });
-</script>
-
 <script>
     function shortLabel(id, group) {
         if (group === 'material') return id;

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ material.material_id }} — {{ tabs[tab] }}{% endblock %}
+{% block content %}
+{% import "_coa.html" as coa_ui %}
+{% macro num(value, places=1) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+{% include "_material_head.html" %}
+
+{% if tab == "overview" %}
+<div class="cd-grid">
+    <div class="result">
+        <div class="row"><span class="label">Material ID</span><span class="value mono">{{ material.material_id }}</span></div>
+        <div class="row"><span class="label">Chemistry</span><span class="value">{{ material.chemistry | dash }}</span></div>
+        <div class="row"><span class="label">Supplier</span><span class="value">{{ material.supplier | dash }}</span></div>
+        <div class="row"><span class="label">Date received</span><span class="value">{{ material.date_received | dash }}</span></div>
+        <div class="row"><span class="label">Quantity (kg)</span><span class="value">{{ num(material.quantity_kg, 2) }}</span></div>
+        <div class="row"><span class="label">Location</span><span class="value">{{ material.location | dash }}</span></div>
+        <div class="row"><span class="label">Availability</span><span class="value">{{ material.availability | dash }}</span></div>
+        <div class="row"><span class="label">Notes</span><span class="value">{{ material.notes | dash }}</span></div>
+    </div>
+    <div class="result">
+        <h4 style="margin-top: 0;">Key parameters</h4>
+        <div class="cd-tiles">
+            <div class="cd-tile"><div class="cd-tv">{{ num(material.true_density, 2) }}<small> g/cm³</small></div><div class="cd-tl">True density</div></div>
+            <div class="cd-tile"><div class="cd-tv">—<small> µm</small></div><div class="cd-tl">D50</div></div>
+            <div class="cd-tile"><div class="cd-tv">—<small> m²/g</small></div><div class="cd-tl">BET surface area</div></div>
+            <div class="cd-tile"><div class="cd-tv">—<small> ppm</small></div><div class="cd-tl">Moisture</div></div>
+        </div>
+
+        <h4>Data recorded</h4>
+        <div class="cd-status">
+            {% for key, label in tabs.items() if key != "overview" %}
+            {% if key == "synthesis" %}{% set href = "/materials/" ~ material.material_id ~ "/synthesis" %}
+            {% else %}{% set href = "/materials/" ~ material.material_id ~ "/details?tab=" ~ key %}{% endif %}
+            <a class="cd-st" href="{{ href }}">
+                <b>{{ label }}</b>
+                {% if key == "synthesis" %}
+                <span class="cd-dot {{ 'ok' if step_count else 'none' }}"></span>{{ step_count }} {{ 'step' if step_count == 1 else 'steps' }}
+                {% elif key == "sem" %}
+                {% set n = sem_images | length %}
+                <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'image' if n == 1 else 'images' }}
+                {% elif key == "psd" %}
+                {% set n = psd_samples | length %}
+                <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'sample' if n == 1 else 'samples' }}
+                {% elif key == "coa" %}
+                <span class="cd-dot {{ 'ok' if coa else 'none' }}"></span>{{ ('1 file · ' ~ coa.kind_label) if coa else 'None attached' }}
+                {% elif key == "physical" %}
+                <span class="cd-dot {{ 'ok' if material.true_density is not none else 'none' }}"></span>{{ 'True density only' if material.true_density is not none else 'Not set up yet' }}
+                {% else %}
+                <span class="cd-dot none"></span>Not set up yet
+                {% endif %}
+            </a>
+            {% endfor %}
+            {% set used = usage.mixes + usage.coatings %}
+            <div class="cd-st"><b>Used in</b><span class="cd-dot {{ 'ok' if used else 'none' }}"></span>{{ usage.mixes }} {{ 'mix' if usage.mixes == 1 else 'mixes' }} · {{ usage.coatings }} {{ 'coating' if usage.coatings == 1 else 'coatings' }}</div>
+        </div>
+    </div>
+</div>
+
+{% elif tab == "sem" %}
+{% include "_sem_series.html" %}
+
+{% elif tab == "psd" %}
+{% include "_psd.html" %}
+
+{% elif tab == "coa" %}
+<div class="result" data-material-card="{{ material.material_id }}">
+    <h4 style="margin-top: 0;">Certificate of Analysis</h4>
+    {% if coa %}
+    <div class="row"><span class="label">File</span><span class="value">{{ coa.filename }}</span></div>
+    <div class="row"><span class="label">Type</span><span class="value">{{ coa.kind_label }} · {{ coa.size_label }}</span></div>
+    <div class="row"><span class="label">Uploaded</span><span class="value">{{ coa.uploaded_at | dash }}{% if coa.uploaded_by %} by {{ coa.uploaded_by }}{% endif %}</span></div>
+    {% else %}
+    <p class="muted">No CoA attached yet.</p>
+    {% endif %}
+    {% if coa_upload %}
+    <div style="margin-top: 12px;">{{ coa_ui.coa_chip(material.material_id, coa) }}</div>
+    <p class="muted small">Click to {{ 'view, replace or remove' if coa else 'attach a .pdf, .docx or .doc' }}, or drop a file on this box.</p>
+    {% elif coa %}
+    <p class="muted small"><a href="{{ coa.download_url }}">Download the CoA</a></p>
+    {% endif %}
+</div>
+{% if coa_upload %}{{ coa_ui.coa_modal() }}{% endif %}
+
+{% else %}
+<div class="result">
+    <h4 style="margin-top: 0;">{{ tabs[tab] }}</h4>
+    {% if tab == "physical" %}
+    <div class="row"><span class="label">True density</span><span class="value">{{ num(material.true_density, 2) }} g/cm³</span></div>
+    {% endif %}
+    <p class="muted">No data entry for this tab yet. It will hold:</p>
+    <ul class="cd-planned">
+        {% for field in planned %}<li>{{ field }}</li>{% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endblock %}

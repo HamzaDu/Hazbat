@@ -109,10 +109,46 @@ def test_not_logged_in_is_redirected(material):
     assert response.headers["location"] == "/login"
 
 
-def test_material_card_links_to_page(client, material):
+def test_material_card_links_to_details(client, material):
     text = client.get(f"/card/{TEST_MATERIAL}").text
-    assert f'href="{PAGE_URL}"' in text
-    assert "Synthesis route" in text
+    assert f'href="/materials/{TEST_MATERIAL}/details"' in text
+    assert "View material details" in text
+
+
+def test_synthesis_page_is_a_tab_of_the_details(client, material):
+    text = client.get(PAGE_URL).text
+    assert 'aria-current="page">Synthesis route' in text
+    response = client.get(f"/materials/{TEST_MATERIAL}/details?tab=synthesis")
+    assert response.status_code == 303
+    assert response.headers["location"] == PAGE_URL
+
+
+def test_details_overview_shows_the_tabs(client, material):
+    anonymous = TestClient(main.app, follow_redirects=False)
+    response = anonymous.get(f"/materials/{TEST_MATERIAL}/details")
+    assert response.status_code == 303
+    text = client.get(f"/materials/{TEST_MATERIAL}/details").text
+    labels = ["Overview", "Synthesis route", "CoA", "PSD", "BET", "SEM"]
+    labels += ["Composition &amp; structure", "Physical properties"]
+    positions = [text.index(f">{label}</a>") for label in labels]
+    assert positions == sorted(positions)
+    assert "Key parameters" in text
+    assert "Used in" in text
+
+
+def test_details_tabs_coa_and_planned(client, material):
+    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=coa").text
+    assert "Certificate of Analysis" in text
+    assert 'class="coa-slot' in text
+    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=bet").text
+    assert "Specific surface area" in text
+    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=nonsense").text
+    assert "Key parameters" in text
+
+
+def test_details_of_unknown_or_non_material_is_not_found(client):
+    assert client.get("/materials/CAT-TEST-SYNTH-MISSING/details").status_code == 404
+    assert client.get(f"/materials/{SEEDED_CELL}/details").status_code == 404
 
 
 def test_cell_card_has_no_link(client):

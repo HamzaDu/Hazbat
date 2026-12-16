@@ -1,0 +1,11 @@
+{# Title and tab bar of a material's detail page. Needs material, tabs and tab. #}
+<p class="muted small"><a href="/card/{{ material.material_id }}">&larr; Card and QR</a></p>
+<h1 class="cd-title">{{ material.material_id }}</h1>
+<p class="muted">Material · {{ material.chemistry | dash }} · {{ material.supplier | dash }}</p>
+<div class="cd-tabs" role="navigation" aria-label="Material details">
+    {% for key, label in tabs.items() %}
+    {% if key == "synthesis" %}{% set href = "/materials/" ~ material.material_id ~ "/synthesis" %}
+    {% else %}{% set href = "/materials/" ~ material.material_id ~ "/details?tab=" ~ key %}{% endif %}
+    <a class="cd-tab{% if key == tab %} on{% endif %}" href="{{ href }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+</div>

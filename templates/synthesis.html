@@ -2,9 +2,7 @@
 {% block title %}{{ material.material_id }} — Synthesis route{% endblock %}
 {% block content %}
 {#- Steps are loaded and saved by static/js/synthesis.js through /api/materials/{id}/synthesis. -#}
-<p class="muted"><a href="/card/{{ material.material_id }}">&larr; {{ material.material_id }} card</a></p>
-<h1>Synthesis route — <span class="mono">{{ material.material_id }}</span></h1>
-<p class="muted">{{ material.chemistry | dash }} · {{ material.supplier | dash }}</p>
+{% include "_material_head.html" %}
 
 <div id="synthesis" data-material-id="{{ material.material_id }}" data-performed-by="{{ full_name or '' }}">
     <div class="result">

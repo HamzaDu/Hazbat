@@ -402,6 +402,137 @@ def build_process(coating_id):
     }
 
 
+# --- Detail page -------------------------------------------------------------------
+
+# Tabs of a coating's detail page, in order. "drying" is the process page above.
+DETAIL_TABS = {
+    "overview": "Overview",
+    "coating": "Coating process",
+    "drying": "Drying & calendering",
+    "sem": "SEM",
+    "ambic": "AMBIC",
+    "scantech": "Scantech",
+    "properties": "Electrode properties",
+    "qc": "QC & release",
+}
+
+# What each tab that has no data entry yet will hold; its page lists these so the
+# gap is visible. Input forms (and the AMBIC and Scantech parsers) come later.
+PLANNED_FIELDS = {
+    "coating": [
+        "Coating method (slot-die, comma bar, doctor blade)",
+        "Coating gap / shim (µm)",
+        "Web speed (m/min)",
+        "Pump rate (ml/min)",
+        "Coat width and coated length",
+        "Slurry solids, viscosity and time since mixing",
+        "Wet thickness and wet coat weight, target and measured",
+        "Dry room dew point",
+    ],
+    "ambic": [
+        "Raw AMBIC export, stored as uploaded",
+        "Gauge, measured quantity and units",
+        "Summary per scan: mean, CV, CD and MD CV, edge vs centre, out of limits",
+    ],
+    "scantech": [
+        "Raw Scantech export, stored as uploaded",
+        "Summary per scan: mean, CV, CD and MD CV, edge vs centre, out of limits",
+    ],
+    "properties": [
+        "Adhesion: 90° peel strength (N/cm) and failure mode",
+        "Sheet resistance (four-point probe)",
+        "Through-plane resistance",
+        "Mandrel bend / flexibility",
+        "Tortuosity, pore size, surface roughness",
+    ],
+    "qc": [
+        "Release checks against spec, pass or fail",
+        "Defect log: type, position, action taken",
+        "Usable length and who released it",
+    ],
+}
+
+# Import status shown on the gauge tabs.
+IMPORT_NOTES = {
+    "ambic": (
+        "Import is not set up yet: the AMBIC export format still has to be confirmed."
+    ),
+    "scantech": "Import is not set up yet. Scantech is being replaced by AMBIC.",
+}
+
+
+def coating_extra(cur, coating_id):
+    """The coating's own fields that the process page does not need."""
+    cur.execute(
+        "SELECT coating_date, made_by, porosity, notes FROM tbl_coating "
+        "WHERE coating_id = %s",
+        (coating_id,),
+    )
+    row = cur.fetchone()
+    return {
+        "coating_date": row[0],
+        "made_by": row[1],
+        "entered_porosity": float(row[2]) if row[2] is not None else None,
+        "notes": row[3],
+    }
+
+
+def gauge_scans(cur, coating_id):
+    """The Mesys gauge scans of the coating, oldest first."""
+    cur.execute(
+        "SELECT scan_id, gauge, unit, started_at, mean_value, cv_percent, "
+        "source_filename FROM tbl_coating_scan WHERE coating_id = %s ORDER BY scan_id",
+        (coating_id,),
+    )
+    scans = []
+    for row in cur.fetchall():
+        scans.append(
+            {
+                "scan_id": row[0],
+                "gauge": row[1],
+                "unit": row[2],
+                "started_at": row[3],
+                "mean_value": float(row[4]) if row[4] is not None else None,
+                "cv_percent": float(row[5]) if row[5] is not None else None,
+                "source_filename": row[6],
+            }
+        )
+    return scans
+
+
+def coating_usage(cur, coating_id):
+    """How many SLPs, coin cells and MLPs were made from the coating."""
+    cur.execute(
+        "SELECT (SELECT count(*) FROM tbl_slp WHERE coating_id = %s), "
+        "(SELECT count(*) FROM tbl_coincell WHERE coating_id = %s), "
+        "(SELECT count(*) FROM tbl_mlp "
+        "WHERE cat_coating_id = %s OR an_coating_id = %s)",
+        (coating_id, coating_id, coating_id, coating_id),
+    )
+    slp, coincell, mlp = cur.fetchone()
+    return {"slp": slp, "coincell": coincell, "mlp": mlp}
+
+
+def build_details(coating_id):
+    """Everything the detail page shows for one coating: the process page's
+    values plus its own fields, gauge scans and where it was used. None if there
+    is no such coating.
+    """
+    page = build_process(coating_id)
+    if not page:
+        return None
+    conn = get_connection(read_only=True)
+    cur = conn.cursor()
+    try:
+        page["coating"].update(coating_extra(cur, coating_id))
+        page["scans"] = gauge_scans(cur, coating_id)
+        page["usage"] = coating_usage(cur, coating_id)
+    finally:
+        cur.close()
+        conn.close()
+    return page
+
+
 # --- Writing -----------------------------------------------------------------------
 
 

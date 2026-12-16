@@ -1,6 +1,7 @@
-"""Synthesis steps of a material: the page, and the JSON it uses.
+"""A material's tabbed detail page, and its synthesis steps with the JSON they use.
 
-GET    /materials/{id}/synthesis       the page (synthesis.html, js/synthesis.js)
+GET    /materials/{id}/details?tab=... the detail page (material_details.html)
+GET    /materials/{id}/synthesis       its synthesis tab (synthesis.html)
 GET    /api/materials/{id}/synthesis   every step, in order
 POST   /api/materials/{id}/synthesis   add a step (JSON body; no step_no = last + 1)
 PUT    /api/synthesis/{step_id}        replace a step's values
@@ -12,17 +13,22 @@ Checks and database work are in services/synthesis.py. Only GET /api/... is an M
 from typing import Annotated
 
 from fastapi import APIRouter, Body, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.auth import current_user, get_allowed_projects, require_login
 from core.templates import templates
-from services.coa import material_summaries
+from routers.psd import psd_context
+from routers.sem import sem_context
+from services.coa import latest_coas, material_summaries, public_coa
 from services.forms import record_exists
 from services.records import detect_record_type, record_visible
 from services.synthesis import (
+    MATERIAL_PLANNED_FIELDS,
+    MATERIAL_TABS,
     STEP_TYPES,
     SynthesisError,
     add_step,
+    build_material_details,
     delete_step,
     get_step,
     list_steps,
@@ -72,8 +78,41 @@ def synthesis_page(request: Request, material_id: str):
             "material": material_summaries([material_id])[0],
             "step_types": STEP_TYPES,
             "full_name": current_user(request).get("full_name"),
+            "tabs": MATERIAL_TABS,
+            "tab": "synthesis",
         },
     )
+
+
+@router.get("/materials/{material_id}/details", response_class=HTMLResponse)
+def material_details_page(request: Request, material_id: str, tab: str = "overview"):
+    """A material's detail page, one tab at a time. The synthesis tab is the
+    synthesis page; an unknown tab shows the overview.
+    """
+    redirect = require_login(request)
+    if redirect:
+        return redirect
+    if detect_record_type(material_id) != "material":
+        return HTMLResponse("Material not found.", status_code=404)
+    if not material_found(request, material_id):
+        return HTMLResponse("Material not found.", status_code=404)
+    if tab == "synthesis":
+        return RedirectResponse(f"/materials/{material_id}/synthesis", status_code=303)
+    if tab not in MATERIAL_TABS:
+        tab = "overview"
+    page = build_material_details(material_id)
+    if not page:
+        return HTMLResponse("Material not found.", status_code=404)
+    page["coa"] = public_coa(latest_coas([material_id]).get(material_id))
+    # Uploading a CoA needs the browser session, as on the card.
+    page["coa_upload"] = bool(request.session.get("user_id"))
+    page["tabs"] = MATERIAL_TABS
+    page["tab"] = tab
+    page["planned"] = MATERIAL_PLANNED_FIELDS.get(tab)
+    page.update(sem_context("material", material_id, request))
+    if tab in ("psd", "overview"):
+        page.update(psd_context(material_id, request))
+    return templates.TemplateResponse(request, "material_details.html", page)
 
 
 @router.get("/api/materials/{material_id}/synthesis")

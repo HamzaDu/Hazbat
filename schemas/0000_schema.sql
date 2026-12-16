@@ -618,3 +618,80 @@ LEFT JOIN coating_cells cc ON cc.coating_id = c.coating_id;
 INSERT INTO tbl_unprivileged_tables (table_name) VALUES
     ('v_coating_features')
 ON CONFLICT (table_name) DO NOTHING;
+
+-- SEM preview images on a coating's or a material's SEM tab: one raw and one segmented image
+-- per mixing scale. Each image belongs to exactly one coating or one material; the scale is only
+-- a label and links nothing. Files are under uploads/sem/ (services/sem.py).
+CREATE TABLE IF NOT EXISTS tbl_sem_image (
+    image_id        SERIAL PRIMARY KEY,
+    coating_id      TEXT REFERENCES tbl_coating(coating_id) ON DELETE CASCADE,
+    material_id     TEXT REFERENCES tbl_materials(material_id) ON DELETE CASCADE,
+    scale           TEXT NOT NULL CHECK (scale IN ('0.1', '1', '5', '10')),   -- litres
+    kind            TEXT NOT NULL CHECK (kind IN ('raw', 'segmented')),
+    filename        TEXT NOT NULL,
+    file_path       TEXT NOT NULL,
+    preview_path    TEXT NOT NULL,                                       -- PNG for the browser
+    size_bytes      INTEGER NOT NULL,
+    uploaded_by     TEXT,
+    uploaded_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK ((coating_id IS NULL) <> (material_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sem_image_slot
+    ON tbl_sem_image (COALESCE(coating_id, ''), COALESCE(material_id, ''), scale, kind);
+
+INSERT INTO tbl_unprivileged_tables (table_name) VALUES
+    ('tbl_sem_image')
+ON CONFLICT (table_name) DO NOTHING;
+
+-- Particle size distributions on a material's PSD tab, imported from Malvern Mastersizer
+-- exports (services/psd.py). One row per record in the file: an "Average of 'X'" record is a
+-- sample in the log and the runs it averages point at it through parent_id. The 101 size bins
+-- are kept as arrays. The operator's name is never stored (GDPR).
+CREATE TABLE IF NOT EXISTS tbl_psd_measurement (
+    measurement_id      SERIAL PRIMARY KEY,
+    material_id         TEXT NOT NULL REFERENCES tbl_materials(material_id) ON DELETE CASCADE,
+    parent_id           INTEGER REFERENCES tbl_psd_measurement(measurement_id) ON DELETE CASCADE,
+    sample_name         TEXT,
+    record_number       INTEGER,
+    measured_at         TIMESTAMP,
+    accessory           TEXT,
+    particle_name       TEXT,
+    particle_ri         DOUBLE PRECISION,
+    particle_abs_index  DOUBLE PRECISION,
+    dispersant          TEXT,
+    dispersant_ri       DOUBLE PRECISION,
+    obscuration_pct     DOUBLE PRECISION,
+    analysis_model      TEXT,
+    scattering_model    TEXT,
+    result_units        TEXT,
+    d10_um              DOUBLE PRECISION,
+    d25_um              DOUBLE PRECISION,
+    d50_um              DOUBLE PRECISION,
+    d75_um              DOUBLE PRECISION,
+    d90_um              DOUBLE PRECISION,
+    d100_um             DOUBLE PRECISION,
+    d43_um              DOUBLE PRECISION,
+    d32_um              DOUBLE PRECISION,
+    mode_um             DOUBLE PRECISION,
+    mode_count          INTEGER,
+    gsd                 DOUBLE PRECISION,
+    span                DOUBLE PRECISION,
+    uniformity          DOUBLE PRECISION,
+    specific_surface_area DOUBLE PRECISION,
+    residual            DOUBLE PRECISION,
+    weighted_residual   DOUBLE PRECISION,
+    sizes_um            DOUBLE PRECISION[],
+    frequency_pct       DOUBLE PRECISION[],
+    cumulative_pct      DOUBLE PRECISION[],
+    extra               JSONB NOT NULL DEFAULT '{}',              -- unmapped columns, as text
+    iso13320_checked    BOOLEAN NOT NULL,
+    usp429_checked      BOOLEAN NOT NULL,
+    filename            TEXT,
+    imported_at         TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_psd_material ON tbl_psd_measurement (material_id, measured_at DESC);
+CREATE INDEX IF NOT EXISTS idx_psd_parent ON tbl_psd_measurement (parent_id);
+
+INSERT INTO tbl_unprivileged_tables (table_name) VALUES
+    ('tbl_psd_measurement')
+ON CONFLICT (table_name) DO NOTHING;
