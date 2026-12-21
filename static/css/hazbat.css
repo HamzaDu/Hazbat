@@ -646,3 +646,27 @@ p.psd-qc-multimodal { border-color: #f5c6c6; }
 .psd-graph .cd-note { margin: 10px 0 0; }
 button.psd-delete { margin: 0; padding: 2px 6px; background: transparent; color: #c62828; font-size: 12px; }
 button.psd-delete:hover { background: #fdecea; }
+
+/* --- BET / Porosity tab (_bet.html, static/js/bet.js): reuses the PSD step and chart styles --- */
+.bet-mini { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 14px; }
+.bet-mini div { font-size: 12px; color: var(--hz-muted); background: #fafbfe; border: 1px solid #eef1f7; border-radius: 8px; padding: 7px 9px; }
+.bet-mini b { display: block; color: var(--hz-navy); font-size: 13px; }
+.bet-values { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 6px; }
+.bet-vtile { background: #f5f8fc; border-radius: 12px; padding: 12px 14px; }
+.bet-vtile.green { background: #eef7f0; }
+.bet-tv { font-size: 24px; font-weight: 800; color: var(--hz-navy); margin: 2px 0; }
+.bet-tv small { font-size: 13px; font-weight: 600; color: var(--hz-blue); }
+.bet-seg { display: inline-flex; border: 1px solid #c5d3ea; border-radius: 8px; overflow: hidden; }
+.bet-seg button, .bet-seg label { margin: 0; padding: 4px 9px; font-size: 11.5px; background: #fff; color: #667; border-radius: 0; cursor: pointer; }
+.bet-seg button.on, .bet-seg label.on { background: var(--hz-blue); color: #fff; font-weight: 700; }
+.bet-sect { display: flex; justify-content: space-between; margin: 16px 0 6px; font-size: 12px; font-weight: 800; color: var(--hz-navy);
+            text-transform: uppercase; letter-spacing: .04em; }
+.bet-sect span { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--hz-muted); }
+.bet-charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bet-note { padding-top: 16px; line-height: 1.5; } .bet-note b { color: var(--hz-navy); }
+.bet-bar { display: flex; align-items: center; gap: 12px; }
+.bet-bar form { margin: 0; } .bet-bar button, .bet-bar .psd-choose { margin: 0; }
+.bet-grow { flex: 1; }
+.bet-bar .psd-choose.small { padding: 7px 12px; font-size: 13px; }
+.bet-stored { background: #e7f4ea; color: var(--hz-green); }
+[data-bet-group][hidden] { display: none; }

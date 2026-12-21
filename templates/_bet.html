@@ -1,0 +1,125 @@
+{#- BET / Porosity tab of a material: import one Micromeritics workbook in two steps, then
+    the stored result (one per material) with its BET and porosity graphs. Needs material
+    and the bet_* values from routers/bet.py. -#}
+{% macro fmt(value, places=3) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
+{% macro width(value) %}{% if value is none %}—{% else %}{{ "%.0f"|format(value) }}{% endif %}{% endmacro %}
+{% set mid = material.material_id %}
+
+{% macro header_tiles(d) %}
+<div class="bet-mini">
+    <div>Adsorptive · bath<b>{{ d.adsorptive or '—' }}{% if d.bath_temp_k is not none %} · {{ '%.1f'|format(d.bath_temp_k) }} K{% endif %}</b></div>
+    <div>Sample mass<b>{{ fmt(d.sample_mass_g, 4) }} g</b></div>
+    <div>p° (median)<b>{{ fmt(d.p0_kpa, 1) }} kPa</b></div>
+    <div>Analysed<b>{{ d.analysed_at.strftime('%d %b %Y') if d.analysed_at else '—' }}</b></div>
+    <div>BET points<b>{% if d.bet_fit_points %}{{ d.bet_fit_points }} fitted · {{ fmt(d.bet_fit_lo) }}–{{ fmt(d.bet_fit_hi) }}{% else %}—{% endif %}</b></div>
+    <div>DFT model<b>{{ d.dft_model or 'No DFT in workbook' }}</b></div>
+    <div>Regularisation · branch<b>{% if d.dft_lambda is not none %}λ {{ ('%.10f'|format(d.dft_lambda)).rstrip('0').rstrip('.') }}{% else %}—{% endif %}{% if d.dft_branch %} · {{ d.dft_branch | lower }}{% endif %}</b></div>
+    <div>Operator<b class="muted">never imported</b></div>
+</div>
+{% endmacro %}
+
+{% macro value_tiles(d, method, lo, hi, editable) %}
+<div class="bet-values">
+    <div class="bet-vtile">
+        <div class="muted small">BET surface area</div>
+        <div class="bet-tv">{{ fmt(d.bet_area_m2g, 4) }} <small>m²/g</small></div>
+        <div class="muted small">{% if d.bet_area_err is not none %}± {{ fmt(d.bet_area_err, 4) }} · {% endif %}BET tabular report{% if d.bet_c is not none %} · C {{ '{:,.0f}'.format(d.bet_c) }}{% endif %}{% if d.bet_r is not none %} · r {{ fmt(d.bet_r, 5) }}{% endif %}</div>
+    </div>
+    <div class="bet-vtile green">
+        <div class="muted small">Porosity range</div>
+        {% if d.pore_width_a %}
+        <div class="bet-tv"><span id="betRange">{{ width(lo) }}–{{ width(hi) }}</span> <small>Å</small></div>
+        <div class="muted small">Median {{ width(d.pore_d50_a) }} Å · total pore volume {{ '%.2g'|format(d.pore_volume_cm3g) }} cm³/g · DFT {{ width(d.pore_width_a[0]) }}–{{ width(d.pore_width_a[-1]) }} Å</div>
+        <div class="bet-seg" role="radiogroup" style="margin-top: 8px;">
+            {% for key, label in bet_methods.items() %}
+            {% set r = (d.pore_d10_a, d.pore_d90_a) if key == 'd10_d90' else (d.pore_min_a, d.pore_max_a) %}
+            <label class="{{ 'on' if key == method else '' }}"><input type="radio" name="pore_method" value="{{ key }}"{% if key == method %} checked{% endif %}{% if editable %} form="{{ editable }}"{% endif %} data-range="{{ width(r[0]) }}–{{ width(r[1]) }}" hidden>{{ label }}</label>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="bet-tv">—</div>
+        <div class="muted small">No DFT pore table in the workbook</div>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro charts(show_porosity) %}
+<div class="bet-sect" data-bet-group="bet">BET <span>from the BET tabular report and isotherm</span></div>
+<div class="bet-charts" data-bet-group="bet">
+    <div><div class="muted small">Isotherm</div><div class="psd-chart small"><canvas data-bet-chart="iso"></canvas></div></div>
+    <div><div class="muted small">BET surface area plot</div><div class="psd-chart small"><canvas data-bet-chart="bet"></canvas></div></div>
+    <div><div class="muted small">Rouquerol plot</div><div class="psd-chart small"><canvas data-bet-chart="rouq"></canvas></div></div>
+</div>
+{% if show_porosity %}
+<div class="bet-sect" data-bet-group="porosity">Porosity <span>from the DFT pore table and DFT isotherm table</span></div>
+<div class="bet-charts" data-bet-group="porosity">
+    <div><div class="muted small">Goodness of fit · experimental vs DFT</div><div class="psd-chart small"><canvas data-bet-chart="gof"></canvas></div></div>
+    <div><div class="muted small">Cumulative pore volume vs pore width</div><div class="psd-chart small"><canvas data-bet-chart="pore"></canvas></div></div>
+    <div class="muted small bet-note"><b>How the range is found</b><br>D10–D90: pore widths at 10 % and 90 % of the cumulative DFT pore volume, leaving out pores below 20 Å (micropores, where the model floor collects volume).<br>Min–max: smallest to largest width holding any volume.<br><br><b>Goodness of fit vs regularisation</b><br>The workbook holds one regularisation value, so the fit at that value is shown.</div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% if bet_error %}<p class="error">{{ bet_error }}</p>{% endif %}
+
+{% if bet_import %}
+{% set d = bet_import %}
+<div class="result psd-card">
+    <div class="psd-steps">
+        <div class="psd-step done"><i>✓</i>Import workbook</div>
+        <div class="psd-step on"><i>2</i>Check &amp; submit</div>
+    </div>
+    <div class="psd-body">
+        <p class="psd-ok">✓ <b>{{ d.file_name }}</b>{% if d.software %} · {{ d.software }}{% endif %}{% if d.instrument %} · {{ d.instrument }}{% endif %} · {{ d.sheets }} sheets{% if d.sample_name %} · sample “{{ d.sample_name }}”{% endif %}</p>
+        {{ header_tiles(d) }}
+        {{ value_tiles(d, bet_method, bet_range[0], bet_range[1], 'betSubmit') }}
+        {{ charts(d.pore_width_a) }}
+        <form id="betSubmit" method="post" action="/bet/material/{{ mid }}/import/{{ bet_token }}" class="psd-foot">
+            <a class="btn-outline" href="/materials/{{ mid }}/details?tab=bet">← Back</a>
+            <span>{% if bet_record %}<span class="muted small">Replaces the stored result · </span>{% endif %}<button type="submit">Submit</button></span>
+        </form>
+    </div>
+</div>
+
+{% elif bet_record %}
+{% set d = bet_record %}
+{% if bet_saved %}<p class="success">Result stored.</p>{% endif %}
+<div class="result bet-bar">
+    <span class="psd-qc bet-stored">✓ Stored</span>
+    <span class="muted small">{{ d.sample_name or '—' }}{% if d.analysed_at %} · analysed {{ d.analysed_at.strftime('%d %b %Y') }}{% endif %}{% if d.adsorptive %} · {{ d.adsorptive }}{% endif %}{% if d.file_name %} · {{ d.file_name }}{% endif %}</span>
+    <span class="bet-grow"></span>
+    <form method="post" action="/bet/material/{{ mid }}/delete" onsubmit="return confirm('Delete the BET / Porosity result? Import the workbook again to add it back.');"><button type="submit" class="btn-outline">Delete</button></form>
+    <form method="post" action="/bet/material/{{ mid }}/upload" enctype="multipart/form-data">
+        <label class="psd-choose small">⭱ Replace workbook<input type="file" name="file" accept=".xls,.xlsx" hidden onchange="this.form.submit()"></label>
+    </form>
+</div>
+<div class="result">
+    <div class="psd-head"><h4>BET / Porosity result</h4>
+        {% if d.pore_width_a %}<span class="bet-seg" role="group"><button type="button" class="on" data-bet-show="bet">BET</button><button type="button" data-bet-show="porosity">Porosity</button></span>{% endif %}
+    </div>
+    <form id="betMethod" method="post" action="/bet/material/{{ mid }}/method"></form>
+    {{ value_tiles(d, d.pore_method or 'd10_d90', d.pore_lo_a, d.pore_hi_a, 'betMethod') }}
+    {{ charts(d.pore_width_a) }}
+</div>
+
+{% else %}
+<div class="result psd-card">
+    <div class="psd-steps">
+        <div class="psd-step on"><i>1</i>Import workbook</div>
+        <div class="psd-step"><i>2</i>Check &amp; submit</div>
+    </div>
+    <div class="psd-body">
+        <form class="psd-drop" method="post" action="/bet/material/{{ mid }}/upload" enctype="multipart/form-data">
+            <label class="psd-choose">⭱ Choose workbook<input type="file" name="file" accept=".xls,.xlsx" hidden onchange="this.form.submit()"></label>
+            <div style="margin-top: 10px;">The Micromeritics MicroActive export (<b>.xls</b> or <b>.xlsx</b>, all report sheets in one file)</div>
+            <div class="muted small" style="margin-top: 6px;">BRAID reads the BET tabular report, isotherm, DFT pore table and DFT isotherm table, and the sample mass, gas and p° from the header. One result per material; the operator is never imported.</div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if bet_chart %}
+<script type="application/json" id="betChart">{{ bet_chart | tojson }}</script>
+<script src="/static/js/bet.js"></script>
+{% endif %}

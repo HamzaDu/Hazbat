@@ -22,7 +22,7 @@
         <div class="cd-tiles">
             <div class="cd-tile"><div class="cd-tv">{{ num(material.true_density, 2) }}<small> g/cm³</small></div><div class="cd-tl">True density</div></div>
             <div class="cd-tile"><div class="cd-tv">—<small> µm</small></div><div class="cd-tl">D50</div></div>
-            <div class="cd-tile"><div class="cd-tv">—<small> m²/g</small></div><div class="cd-tl">BET surface area</div></div>
+            <div class="cd-tile"><div class="cd-tv">{{ num(bet_record.bet_area_m2g, 3) if bet_record else '—' }}<small> m²/g</small></div><div class="cd-tl">BET surface area</div></div>
             <div class="cd-tile"><div class="cd-tv">—<small> ppm</small></div><div class="cd-tl">Moisture</div></div>
         </div>
 
@@ -41,6 +41,12 @@
                 {% elif key == "psd" %}
                 {% set n = psd_samples | length %}
                 <span class="cd-dot {{ 'ok' if n else 'none' }}"></span>{{ n }} {{ 'sample' if n == 1 else 'samples' }}
+                {% elif key == "bet" %}
+                {% if bet_record %}
+                <span class="cd-dot ok"></span>{{ num(bet_record.bet_area_m2g, 3) }} m²/g{% if bet_record.pore_lo_a is not none %} · {{ '%.0f' | format(bet_record.pore_lo_a) }}–{{ '%.0f' | format(bet_record.pore_hi_a) }} Å{% endif %}
+                {% else %}
+                <span class="cd-dot none"></span>None yet
+                {% endif %}
                 {% elif key == "coa" %}
                 <span class="cd-dot {{ 'ok' if coa else 'none' }}"></span>{{ ('1 file · ' ~ coa.kind_label) if coa else 'None attached' }}
                 {% elif key == "physical" %}
@@ -61,6 +67,9 @@
 
 {% elif tab == "psd" %}
 {% include "_psd.html" %}
+
+{% elif tab == "bet" %}
+{% include "_bet.html" %}
 
 {% elif tab == "coa" %}
 <div class="result" data-material-card="{{ material.material_id }}">

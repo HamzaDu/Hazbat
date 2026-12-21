@@ -128,7 +128,7 @@ def test_details_overview_shows_the_tabs(client, material):
     response = anonymous.get(f"/materials/{TEST_MATERIAL}/details")
     assert response.status_code == 303
     text = client.get(f"/materials/{TEST_MATERIAL}/details").text
-    labels = ["Overview", "Synthesis route", "CoA", "PSD", "BET", "SEM"]
+    labels = ["Overview", "Synthesis route", "CoA", "PSD", "BET / Porosity", "SEM"]
     labels += ["Composition &amp; structure", "Physical properties"]
     positions = [text.index(f">{label}</a>") for label in labels]
     assert positions == sorted(positions)
@@ -140,8 +140,8 @@ def test_details_tabs_coa_and_planned(client, material):
     text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=coa").text
     assert "Certificate of Analysis" in text
     assert 'class="coa-slot' in text
-    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=bet").text
-    assert "Specific surface area" in text
+    text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=composition").text
+    assert "ICP-OES" in text
     text = client.get(f"/materials/{TEST_MATERIAL}/details?tab=nonsense").text
     assert "Key parameters" in text
 

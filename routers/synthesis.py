@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from core.auth import current_user, get_allowed_projects, require_login
 from core.templates import templates
+from routers.bet import bet_context
 from routers.psd import psd_context
 from routers.sem import sem_context
 from services.coa import latest_coas, material_summaries, public_coa
@@ -112,6 +113,8 @@ def material_details_page(request: Request, material_id: str, tab: str = "overvi
     page.update(sem_context("material", material_id, request))
     if tab in ("psd", "overview"):
         page.update(psd_context(material_id, request))
+    if tab in ("bet", "overview"):
+        page.update(bet_context(material_id, request))
     return templates.TemplateResponse(request, "material_details.html", page)
 
 
