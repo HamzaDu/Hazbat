@@ -1,160 +1,125 @@
-{#- BET tab of a material: a three-step import of Micromeritics exports, checked against
-    ISO 9277:2022, then the log with isotherm, BET and Rouquerol plots. Needs material and the
-    bet_* values from routers/bet.py. -#}
+{#- BET / Porosity tab of a material: import one Micromeritics workbook in two steps, then
+    the stored result (one per material) with its BET and porosity graphs. Needs material
+    and the bet_* values from routers/bet.py. -#}
 {% macro fmt(value, places=3) %}{% if value is none %}—{% else %}{{ "%.*f"|format(places, value) }}{% endif %}{% endmacro %}
-{% macro range_of(f) %}{% if f and f.lo is not none %}{{ "%.3f"|format(f.lo) }}–{{ "%.3f"|format(f.hi) }}{% else %}—{% endif %}{% endmacro %}
-{% set base = "/materials/" ~ material.material_id ~ "/details" %}
-{% set icons = {"pass": "✓", "fail": "✗", "warn": "!", "info": "i", "na": "–"} %}
+{% macro width(value) %}{% if value is none %}—{% else %}{{ "%.0f"|format(value) }}{% endif %}{% endmacro %}
+{% set mid = material.material_id %}
 
+{% macro header_tiles(d) %}
+<div class="bet-mini">
+    <div>Adsorptive · bath<b>{{ d.adsorptive or '—' }}{% if d.bath_temp_k is not none %} · {{ '%.1f'|format(d.bath_temp_k) }} K{% endif %}</b></div>
+    <div>Sample mass<b>{{ fmt(d.sample_mass_g, 4) }} g</b></div>
+    <div>p° (median)<b>{{ fmt(d.p0_kpa, 1) }} kPa</b></div>
+    <div>Analysed<b>{{ d.analysed_at.strftime('%d %b %Y') if d.analysed_at else '—' }}</b></div>
+    <div>BET points<b>{% if d.bet_fit_points %}{{ d.bet_fit_points }} fitted · {{ fmt(d.bet_fit_lo) }}–{{ fmt(d.bet_fit_hi) }}{% else %}—{% endif %}</b></div>
+    <div>DFT model<b>{{ d.dft_model or 'No DFT in workbook' }}</b></div>
+    <div>Regularisation · branch<b>{% if d.dft_lambda is not none %}λ {{ ('%.10f'|format(d.dft_lambda)).rstrip('0').rstrip('.') }}{% else %}—{% endif %}{% if d.dft_branch %} · {{ d.dft_branch | lower }}{% endif %}</b></div>
+    <div>Operator<b class="muted">never imported</b></div>
+</div>
+{% endmacro %}
+
+{% macro value_tiles(d, method, lo, hi, editable) %}
+<div class="bet-values">
+    <div class="bet-vtile">
+        <div class="muted small">BET surface area</div>
+        <div class="bet-tv">{{ fmt(d.bet_area_m2g, 4) }} <small>m²/g</small></div>
+        <div class="muted small">{% if d.bet_area_err is not none %}± {{ fmt(d.bet_area_err, 4) }} · {% endif %}BET tabular report{% if d.bet_c is not none %} · C {{ '{:,.0f}'.format(d.bet_c) }}{% endif %}{% if d.bet_r is not none %} · r {{ fmt(d.bet_r, 5) }}{% endif %}</div>
+    </div>
+    <div class="bet-vtile green">
+        <div class="muted small">Porosity range</div>
+        {% if d.pore_width_a %}
+        <div class="bet-tv"><span id="betRange">{{ width(lo) }}–{{ width(hi) }}</span> <small>Å</small></div>
+        <div class="muted small">Median {{ width(d.pore_d50_a) }} Å · total pore volume {{ '%.2g'|format(d.pore_volume_cm3g) }} cm³/g · DFT {{ width(d.pore_width_a[0]) }}–{{ width(d.pore_width_a[-1]) }} Å</div>
+        <div class="bet-seg" role="radiogroup" style="margin-top: 8px;">
+            {% for key, label in bet_methods.items() %}
+            {% set r = (d.pore_d10_a, d.pore_d90_a) if key == 'd10_d90' else (d.pore_min_a, d.pore_max_a) %}
+            <label class="{{ 'on' if key == method else '' }}"><input type="radio" name="pore_method" value="{{ key }}"{% if key == method %} checked{% endif %}{% if editable %} form="{{ editable }}"{% endif %} data-range="{{ width(r[0]) }}–{{ width(r[1]) }}" hidden>{{ label }}</label>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="bet-tv">—</div>
+        <div class="muted small">No DFT pore table in the workbook</div>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+
+{% macro charts(show_porosity) %}
+<div class="bet-sect" data-bet-group="bet">BET <span>from the BET tabular report and isotherm</span></div>
+<div class="bet-charts" data-bet-group="bet">
+    <div><div class="muted small">Isotherm</div><div class="psd-chart small"><canvas data-bet-chart="iso"></canvas></div></div>
+    <div><div class="muted small">BET surface area plot</div><div class="psd-chart small"><canvas data-bet-chart="bet"></canvas></div></div>
+    <div><div class="muted small">Rouquerol plot</div><div class="psd-chart small"><canvas data-bet-chart="rouq"></canvas></div></div>
+</div>
+{% if show_porosity %}
+<div class="bet-sect" data-bet-group="porosity">Porosity <span>from the DFT pore table and DFT isotherm table</span></div>
+<div class="bet-charts" data-bet-group="porosity">
+    <div><div class="muted small">Goodness of fit · experimental vs DFT</div><div class="psd-chart small"><canvas data-bet-chart="gof"></canvas></div></div>
+    <div><div class="muted small">Cumulative pore volume vs pore width</div><div class="psd-chart small"><canvas data-bet-chart="pore"></canvas></div></div>
+    <div class="muted small bet-note"><b>How the range is found</b><br>D10–D90: pore widths at 10 % and 90 % of the cumulative DFT pore volume, leaving out pores below 20 Å (micropores, where the model floor collects volume).<br>Min–max: smallest to largest width holding any volume.<br><br><b>Goodness of fit vs regularisation</b><br>The workbook holds one regularisation value, so the fit at that value is shown.</div>
+</div>
+{% endif %}
+{% endmacro %}
+
+{% if bet_error %}<p class="error">{{ bet_error }}</p>{% endif %}
+
+{% if bet_import %}
+{% set d = bet_import %}
 <div class="result psd-card">
     <div class="psd-steps">
-        {% for label in ["Import files", "Match & add details", "Check & submit"] %}
-        {% set n = loop.index %}
-        <div class="psd-step{% if n == bet_step %} on{% elif n < bet_step %} done{% endif %}"><i>{{ '✓' if n < bet_step else n }}</i>{{ label }}</div>
-        {% endfor %}
+        <div class="psd-step done"><i>✓</i>Import workbook</div>
+        <div class="psd-step on"><i>2</i>Check &amp; submit</div>
     </div>
     <div class="psd-body">
-    {% if bet_error %}<p class="error" style="margin-top: 0;">{{ bet_error }}</p>{% endif %}
-    {% if bet_saved %}<p class="success" style="margin-top: 0;">Measurement added to the log.</p>{% endif %}
-
-    {% if bet_step == 1 %}
-    <form class="psd-drop" method="post" action="/bet/material/{{ material.material_id }}/upload" enctype="multipart/form-data">
-        <label class="psd-choose">⭱ Choose files<input type="file" name="files" accept=".txt,.csv" multiple hidden onchange="this.form.submit()"></label>
-        <div style="margin-top: 10px;">Choose the instrument's <b>Summary</b> and <b>Isotherm</b> exports together</div>
-        <div class="muted small" style="margin-top: 6px;">Micromeritics text exports. The isotherm is needed; BRAID re-checks the instrument's fit against the raw points (ISO 9277:2022).</div>
-    </form>
-    <details class="psd-more bet-single">
-        <summary><span class="muted small">No isotherm, e.g. a supplier value?</span><span class="psd-link">Enter a single BET value</span></summary>
-        <form method="post" action="/bet/material/{{ material.material_id }}/single" class="bet-single-form">
-            <label>BET area (m²/g)<input type="text" name="area" inputmode="decimal" required></label>
-            <label>Sample<input type="text" name="sample_name" maxlength="120"></label>
-            <label>Evaluation<select name="evaluation">{% for k, v in bet_evaluations.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-            <label>Source<input type="text" name="source" maxlength="120" placeholder="e.g. supplier CoA"></label>
-            <button type="submit">Add as not checkable</button>
+        <p class="psd-ok">✓ <b>{{ d.file_name }}</b>{% if d.software %} · {{ d.software }}{% endif %}{% if d.instrument %} · {{ d.instrument }}{% endif %} · {{ d.sheets }} sheets{% if d.sample_name %} · sample “{{ d.sample_name }}”{% endif %}</p>
+        {{ header_tiles(d) }}
+        {{ value_tiles(d, bet_method, bet_range[0], bet_range[1], 'betSubmit') }}
+        {{ charts(d.pore_width_a) }}
+        <form id="betSubmit" method="post" action="/bet/material/{{ mid }}/import/{{ bet_token }}" class="psd-foot">
+            <a class="btn-outline" href="/materials/{{ mid }}/details?tab=bet">← Back</a>
+            <span>{% if bet_record %}<span class="muted small">Replaces the stored result · </span>{% endif %}<button type="submit">Submit</button></span>
         </form>
-    </details>
-
-    {% elif bet_step == 2 %}
-    {% for name in bet_files %}<p class="psd-ok">✓ <b>{{ name }}</b></p>{% endfor %}
-    <p class="psd-ok">✓ Isotherm · sample “{{ bet_iso.sample or '—' }}” · {{ bet_iso.ads | length }} adsorption + {{ bet_iso.des | length }} desorption points{% if not bet_summary %} · no summary file: BRAID fits the isotherm itself{% endif %}</p>
-    {% if bet_result.instrument %}
-    <p class="bet-line info">ℹ The fit range is not in the export: BRAID refitted the isotherm and found <b>p/p° {{ range_of(bet_result.instrument) }} ({{ bet_result.instrument.points }} points)</b>, which reproduces the instrument's slope and intercept.</p>
-    {% elif bet_summary %}
-    <p class="bet-line warn">⚠ No run of points reproduces the instrument's slope and intercept. BRAID checks its own fit instead.</p>
-    {% endif %}
-    {% if bet_summary_keys %}
-    <div class="psd-head"><h4>Check these {{ bet_summary_keys | length }} key values came from the right lines</h4><span class="muted small">Matched automatically by label</span></div>
-    <div class="psd-map">
-        {% for key in bet_summary_keys %}
-        {% set label, unit = bet_summary_fields[key] %}
-        <div class="psd-field">{{ label }}{% if unit %} <small>({{ unit }})</small>{% endif %}</div>
-        <div class="psd-pick"><span class="psd-pv mono bet-pv">{{ bet_summary[key] }}</span><span class="psd-yes">✓</span></div>
-        {% endfor %}
-    </div>
-    <details class="psd-more">
-        <summary><span class="psd-ok">✓ The isotherm and {{ bet_summary.lines | length }} summary lines were read automatically. Operator names are never imported (GDPR).</span><span class="psd-link">Show all</span></summary>
-        <div class="psd-map">
-            {% for label, value in bet_summary.lines.items() %}<div class="psd-field">{{ label }}</div><div class="psd-pick"><span class="mono small">{{ value }}</span></div>{% endfor %}
-        </div>
-    </details>
-    {% endif %}
-
-    <form method="get" action="{{ base }}" class="bet-details">
-        <input type="hidden" name="tab" value="bet"><input type="hidden" name="bet_import" value="{{ bet_token }}"><input type="hidden" name="bet_step" value="3">
-        <div class="psd-head" style="margin-top: 18px;"><h4>Add what the export doesn't hold</h4><span class="muted small">Amber = required · defaults come from the material class</span></div>
-        {% if bet_missing %}<p class="error">Enter {{ bet_missing | join(', ') | lower }} to go on.</p>{% endif %}
-        {% set d = bet_details %}
-        {% macro choice(name, options) %}<select name="d_{{ name }}">{% for k, v in options.items() %}<option value="{{ k }}"{% if bet_details[name] == k %} selected{% endif %}>{{ v[0] if v is not string else v }}</option>{% endfor %}</select>{% endmacro %}
-        {% macro field(name, width=110, hint='') %}<input type="text" name="d_{{ name }}" value="{{ '' if bet_details[name] is none else ('%g'|format(bet_details[name]) if bet_details[name] is number else bet_details[name]) }}" style="width: {{ width }}px;"{% if name in bet_required %} class="bet-req" required{% endif %}>{% if hint %}<span class="muted small">{{ hint }}</span>{% endif %}{% endmacro %}
-        {% set cls = bet_classes[d.material_class] %}
-        <div class="psd-map bet-form">
-            <div class="psd-field">Sample name</div><div class="psd-pick">{{ field('sample_name', 220) }}</div>
-            <div class="psd-field">Material class</div><div class="psd-pick">{{ choice('material_class', bet_classes) }}<span class="muted small">Sets the degas default, gas hint and usual range</span></div>
-            <div class="psd-field">Adsorbate · bath</div><div class="psd-pick">{{ choice('adsorbate', bet_adsorbates) }}<span class="muted small">{{ 'From ' ~ bet_summary.cross_section ~ ' nm² in the file' if bet_summary.cross_section else cls[4] }}</span></div>
-            <div class="psd-field">Degassed sample mass <small>(g)</small></div><div class="psd-pick">{{ field('sample_mass_g', 90, 'Aim for at least 1 m² in the tube') }}</div>
-            <div class="psd-field">Degas temperature <small>(°C)</small></div><div class="psd-pick">{{ field('degas_temp_c', 90, 'Default for ' ~ cls[0] | lower ~ ' · edit if needed') }}</div>
-            <div class="psd-field">Degas time <small>(h)</small> · mode</div><div class="psd-pick">{{ field('degas_time_h', 70) }}{{ choice('degas_mode', bet_degas_modes) }}</div>
-            <div class="psd-field">p° <small>(kPa)</small> · source</div><div class="psd-pick">{{ field('p0_kpa', 80) }}{{ choice('p0_source', bet_p0_sources) }}<span class="muted small">cl. 6.2</span></div>
-            <div class="psd-field">Gas purity <small>(%)</small></div><div class="psd-pick">{{ field('gas_purity_pct', 80, 'At least 99.999 % (cl. 6.2)') }}</div>
-            <div class="psd-field">Method · evaluation</div><div class="psd-pick">{{ choice('method', bet_methods) }}{{ choice('evaluation', bet_evaluations) }}</div>
-            <div class="psd-field">Analysis date</div><div class="psd-pick"><input type="date" name="d_measured_date" value="{{ d.measured_date.isoformat() if d.measured_date else '' }}"></div>
-            <div class="psd-field">Instrument</div><div class="psd-pick">{{ field('instrument', 200, 'Model only') }}</div>
-            <div class="psd-field">Reference material check</div><div class="psd-pick">{{ field('reference_material', 200, 'Last CRM or QC material run (cl. 9)') }}</div>
-            <div class="psd-field">Operator lab code <small>(optional)</small></div><div class="psd-pick">{{ field('operator_code', 90, 'Pseudonymous code only, never a name') }}</div>
-        </div>
-        <div class="psd-foot"><a class="btn-outline" href="{{ base }}?tab=bet">← Back</a><button type="submit">Next: check &amp; submit →</button></div>
-    </form>
-
-    {% else %}
-    {% set r = bet_result %}
-    <form method="post" action="/bet/material/{{ material.material_id }}/import/{{ bet_token }}" class="bet-check">
-        {% for name, value in bet_details.items() if value is not none %}<input type="hidden" name="d_{{ name }}" value="{{ value.isoformat() if value.isoformat is defined else ('%g'|format(value) if value is number else value) }}">{% endfor %}
-        <div>
-            <div class="psd-head"><h4>Checks · {{ 'instrument fit' if r.instrument else 'BRAID fit' }} {{ range_of(r.main) }}</h4><span class="muted small">Flags only, never blocks</span></div>
-            {% for title, sub, items in r.groups %}
-            <div class="bet-grp">{{ title }}<span>{{ sub }}</span></div>
-            {% for c in items %}
-            <div class="bet-ck"><span class="bet-ic {{ c.state }}">{{ icons[c.state] }}</span><b>{{ c.label }} <small>({{ c.ref }})</small></b><span class="bet-d">{{ c.detail }}</span></div>
-            {% endfor %}
-            {% endfor %}
-            {% if r.main %}
-            <p class="bet-line {{ 'ok' if r.qc == 'pass' else 'warn' }}">BET area {{ fmt(r.main.area) }} m²/g · QC <b>{{ bet_qc_labels[r.qc] }}</b>.
-            {% if r.valid %} The longest range meeting Annex B is p/p° {{ range_of(r.valid) }} ({{ r.valid.points }} points) → <b>{{ fmt(r.valid.area) }} m²/g</b>, C {{ '{:,.0f}'.format(r.valid.c) }}. Both fits are kept.{% endif %}</p>
-            {% endif %}
-            <div class="psd-foot"><a class="btn-outline" href="{{ base }}?tab=bet&bet_import={{ bet_token }}&bet_step=2&{{ bet_details_query }}">← Back</a>
-                <span>{% if r.valid %}<button type="submit" name="headline" value="valid" class="btn-outline bet-alt">Use valid range</button>{% endif %}
-                <button type="submit" name="headline" value="instrument">{{ 'Submit' if r.qc == 'pass' else 'Submit flagged' }}</button></span></div>
-        </div>
-        <div>
-            <div class="muted small">Rouquerol plot · fit range shaded</div>
-            <div class="psd-chart small"><canvas id="betPreviewRouq"></canvas></div>
-            <div class="muted small" style="margin-top: 10px;">Isotherm</div>
-            <div class="psd-chart small"><canvas id="betPreviewIso"></canvas></div>
-        </div>
-    </form>
-    <script type="application/json" id="betNewSeries">{{ bet_new_series | tojson }}</script>
-    {% endif %}
     </div>
 </div>
 
-<div class="psd-loghead"><h4>Sample log</h4><span class="muted small">Click a row to plot it · ▸ shows the other fit</span></div>
-{% if bet_items %}
-<div class="psd-log">
-    <div class="result psd-table">
-        <table class="cd-table">
-            <tr><th>Sample</th><th>Measured</th><th>BET (m²/g)</th><th>C</th><th>Fit range</th><th>R²</th><th>Annex B</th><th>QC</th><th></th></tr>
-            {% for s in bet_items %}
-            <tr class="psd-row{% if loop.first %} cur{% endif %}" data-bet-plot="{{ s.measurement_id }}">
-                <td class="psd-name">{% if s.other or s.flags %}<button type="button" class="psd-caret" data-bet-toggle="{{ s.measurement_id }}" aria-label="Show details">▸</button>{% endif %}{{ s.sample_name or '—' }}{% if s.headline == 'valid' %} <small class="muted">(recalc.)</small>{% endif %}</td>
-                <td>{{ (s.measured_at or s.imported_at).strftime('%d %b %Y') }}</td>
-                <td><b>{{ fmt(s.bet_area_m2g) }}</b></td>
-                <td>{{ '{:,.0f}'.format(s.fit.c) if s.fit.c is not none else '—' }}</td>
-                <td>{{ range_of(s.fit) }}</td>
-                <td>{{ fmt(s.fit.r2, 5) }}</td>
-                <td>{{ (s.annex_b[0] ~ '/' ~ s.annex_b[1]) if s.annex_b else '—' }}</td>
-                <td><span class="psd-qc bet-qc-{{ s.qc }}">{{ bet_qc_labels[s.qc] }}</span></td>
-                <td><form method="post" action="/bet/{{ s.measurement_id }}/delete" onsubmit="return confirm('Delete this BET measurement? Re-import the files to add it again.');"><button type="submit" class="psd-delete" title="Delete this measurement" aria-label="Delete">✕</button></form></td>
-            </tr>
-            {% if s.other %}
-            {% set label, o = s.other %}
-            <tr class="psd-run" data-bet-row-of="{{ s.measurement_id }}" hidden>
-                <td class="psd-name">{{ label }}</td><td></td><td>{{ fmt(o.area) }}</td><td>{{ '{:,.0f}'.format(o.c) if o.c is not none else '—' }}</td><td>{{ range_of(o) }}</td><td>{{ fmt(o.r2, 5) }}</td><td></td><td></td><td></td>
-            </tr>
-            {% endif %}
-            {% if s.flags %}
-            <tr class="psd-run" data-bet-row-of="{{ s.measurement_id }}" hidden><td class="psd-name bet-flag" colspan="9">{{ s.flags | join(' · ') }}</td></tr>
-            {% endif %}
-            {% endfor %}
-        </table>
-    </div>
-    <div class="result psd-graph">
-        <div class="psd-head"><h4 id="betGraphTitle">{{ bet_items[0].sample_name or '—' }}</h4>
-            <span class="bet-seg" role="group">{% for k, v in [('iso', 'Isotherm'), ('bet', 'BET plot'), ('rouq', 'Rouquerol')] %}<button type="button" data-bet-view="{{ k }}"{% if loop.first %} class="on"{% endif %}>{{ v }}</button>{% endfor %}</span></div>
-        <div class="psd-chart"><canvas id="betLogChart"></canvas></div>
-    </div>
+{% elif bet_record %}
+{% set d = bet_record %}
+{% if bet_saved %}<p class="success">Result stored.</p>{% endif %}
+<div class="result bet-bar">
+    <span class="psd-qc bet-stored">✓ Stored</span>
+    <span class="muted small">{{ d.sample_name or '—' }}{% if d.analysed_at %} · analysed {{ d.analysed_at.strftime('%d %b %Y') }}{% endif %}{% if d.adsorptive %} · {{ d.adsorptive }}{% endif %}{% if d.file_name %} · {{ d.file_name }}{% endif %}</span>
+    <span class="bet-grow"></span>
+    <form method="post" action="/bet/material/{{ mid }}/delete" onsubmit="return confirm('Delete the BET / Porosity result? Import the workbook again to add it back.');"><button type="submit" class="btn-outline">Delete</button></form>
+    <form method="post" action="/bet/material/{{ mid }}/upload" enctype="multipart/form-data">
+        <label class="psd-choose small">⭱ Replace workbook<input type="file" name="file" accept=".xls,.xlsx" hidden onchange="this.form.submit()"></label>
+    </form>
 </div>
-<script type="application/json" id="betSeries">{{ bet_series | tojson }}</script>
+<div class="result">
+    <div class="psd-head"><h4>BET / Porosity result</h4>
+        {% if d.pore_width_a %}<span class="bet-seg" role="group"><button type="button" class="on" data-bet-show="bet">BET</button><button type="button" data-bet-show="porosity">Porosity</button></span>{% endif %}
+    </div>
+    <form id="betMethod" method="post" action="/bet/material/{{ mid }}/method"></form>
+    {{ value_tiles(d, d.pore_method or 'd10_d90', d.pore_lo_a, d.pore_hi_a, 'betMethod') }}
+    {{ charts(d.pore_width_a) }}
+</div>
+
 {% else %}
-<div class="result"><p class="muted" style="margin: 0;">No BET measurements yet. Import the Micromeritics exports above.</p></div>
+<div class="result psd-card">
+    <div class="psd-steps">
+        <div class="psd-step on"><i>1</i>Import workbook</div>
+        <div class="psd-step"><i>2</i>Check &amp; submit</div>
+    </div>
+    <div class="psd-body">
+        <form class="psd-drop" method="post" action="/bet/material/{{ mid }}/upload" enctype="multipart/form-data">
+            <label class="psd-choose">⭱ Choose workbook<input type="file" name="file" accept=".xls,.xlsx" hidden onchange="this.form.submit()"></label>
+            <div style="margin-top: 10px;">The Micromeritics MicroActive export (<b>.xls</b> or <b>.xlsx</b>, all report sheets in one file)</div>
+            <div class="muted small" style="margin-top: 6px;">BRAID reads the BET tabular report, isotherm, DFT pore table and DFT isotherm table, and the sample mass, gas and p° from the header. One result per material; the operator is never imported.</div>
+        </form>
+    </div>
+</div>
 {% endif %}
+
+{% if bet_chart %}
+<script type="application/json" id="betChart">{{ bet_chart | tojson }}</script>
 <script src="/static/js/bet.js"></script>
+{% endif %}

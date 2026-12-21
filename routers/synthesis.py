@@ -114,8 +114,7 @@ def material_details_page(request: Request, material_id: str, tab: str = "overvi
     if tab in ("psd", "overview"):
         page.update(psd_context(material_id, request))
     if tab in ("bet", "overview"):
-        chemistry = (page.get("material") or {}).get("chemistry") or ""
-        page.update(bet_context(material_id, request, chemistry))
+        page.update(bet_context(material_id, request))
     return templates.TemplateResponse(request, "material_details.html", page)
 
 

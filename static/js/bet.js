@@ -1,152 +1,133 @@
-// BET tab (templates/_bet.html): the isotherm, BET and Rouquerol plots of the step 3 preview
-// and of the sample log, with the fit range shaded.
+// BET / Porosity tab (templates/_bet.html): the isotherm, BET and Rouquerol plots, the DFT
+// goodness of fit and the cumulative pore volume, from the JSON in #betChart.
 (function () {
-    function readJson(id) {
-        const el = document.getElementById(id);
-        return el ? JSON.parse(el.textContent) : null;
-    }
+    const el = document.getElementById('betChart');
+    if (!el) { return; }
+    const d = JSON.parse(el.textContent);
+    const blue = '#2e5fa3';
+    const red = '#c62828';
+    const navy = '#1b3a6b';
 
-    // Shades the fit range (green) and the instrument's range (red) behind the points
-    const rangeShade = {
-        id: 'betRange',
+    // Shades an x range behind the points
+    const shade = {
+        id: 'betShade',
         beforeDatasetsDraw: function (chart) {
-            const ranges = chart.options.plugins.betRange || [];
+            const r = chart.options.plugins.betShade;
+            if (!r || r.lo == null || r.hi == null) { return; }
             const x = chart.scales.x;
             const area = chart.chartArea;
-            const ctx = chart.ctx;
-            ranges.forEach(function (r) {
-                if (r.lo == null || r.hi == null) { return; }
-                const left = Math.max(area.left, x.getPixelForValue(r.lo));
-                const right = Math.min(area.right, x.getPixelForValue(r.hi));
-                if (right <= left) { return; }
-                ctx.save();
-                ctx.fillStyle = r.colour;
-                ctx.fillRect(left, area.top, right - left, area.bottom - area.top);
-                ctx.restore();
-            });
+            const left = Math.max(area.left, x.getPixelForValue(r.lo));
+            const right = Math.min(area.right, x.getPixelForValue(r.hi));
+            if (right <= left) { return; }
+            chart.ctx.save();
+            chart.ctx.fillStyle = r.colour;
+            chart.ctx.fillRect(left, area.top, right - left, area.bottom - area.top);
+            chart.ctx.restore();
         },
     };
 
-    function ranges(s) {
-        const red = 'rgba(198,40,40,0.09)';
-        const out = [];
-        if (s.valid_lo != null) {
-            // Step 3 preview: the instrument's range and the valid range
-            out.push({ lo: s.inst_lo, hi: s.inst_hi, colour: red });
-            out.push({ lo: s.valid_lo, hi: s.valid_hi, colour: 'rgba(46,125,50,0.14)' });
-            return out;
+    function xy(points) { return points.map(function (pt) { return { x: pt[0], y: pt[1] }; }); }
+    function zip(a, b) { return a.map(function (v, i) { return [v, b[i]]; }); }
+    function upTo(points, max) { return points.filter(function (pt) { return pt[0] > 0 && pt[0] <= max; }); }
+
+    let poreMethod = (document.querySelector('input[name="pore_method"]:checked') || {}).value || 'd10_d90';
+    const fitShade = { lo: d.fit_lo, hi: d.fit_hi, colour: 'rgba(46,95,163,0.12)' };
+
+    function config(kind) {
+        const q = 'Q (' + d.q_unit + ')';
+        if (kind === 'iso') {
+            return { x: [0, 1, 'Relative pressure p/p°'], y: q, legend: true, datasets: [
+                { label: 'Adsorption', data: xy(d.ads), borderColor: blue, backgroundColor: blue,
+                  showLine: true, pointRadius: 1.8, borderWidth: 1.5 },
+                { label: 'Desorption', data: xy(d.des), borderColor: red, backgroundColor: '#fff',
+                  showLine: true, pointRadius: 2, borderWidth: 1.1, borderDash: [4, 2] },
+            ] };
         }
-        if (s.inst_lo != null && (s.inst_lo !== s.lo || s.inst_hi !== s.hi)) {
-            out.push({ lo: s.inst_lo, hi: s.inst_hi, colour: red });
+        if (kind === 'bet') {
+            const pts = upTo(d.ads, 0.35).map(function (pt) { return [pt[0], pt[0] / (pt[1] * (1 - pt[0]))]; });
+            const inFit = function (pt) { return d.fit_lo != null && pt[0] >= d.fit_lo - 1e-9 && pt[0] <= d.fit_hi + 1e-9; };
+            const sets = [
+                { label: 'Fitted', data: xy(pts.filter(inFit)), backgroundColor: blue, pointRadius: 2.8 },
+                { label: 'Not fitted', data: xy(pts.filter(function (pt) { return !inFit(pt); })), backgroundColor: '#c5cde0', pointRadius: 2.4 },
+            ];
+            if (d.slope != null) {
+                sets.push({ label: 'BET line', data: [0, 0.35].map(function (x) { return { x: x, y: d.intercept + d.slope * x }; }),
+                            showLine: true, pointRadius: 0, borderColor: navy, borderDash: [5, 3], borderWidth: 1.1 });
+            }
+            return { x: [0, 0.35, 'Relative pressure p/p°'], y: '1/[Q(p°/p − 1)]', legend: true, shade: fitShade, datasets: sets };
         }
-        out.push({ lo: s.lo, hi: s.hi, colour: 'rgba(46,95,163,0.14)' });
-        return out;
+        if (kind === 'rouq') {
+            const pts = upTo(d.ads, 0.4).map(function (pt) { return [pt[0], pt[1] * (1 - pt[0])]; });
+            return { x: [0, 0.4, 'Relative pressure p/p°'], y: 'Q(1 − p/p°)', legend: false, shade: fitShade, zero: false, datasets: [
+                { label: 'Q(1 − p/p°)', data: xy(pts), borderColor: '#9cb8e0', backgroundColor: blue,
+                  showLine: true, pointRadius: 2.4, borderWidth: 1 },
+            ] };
+        }
+        if (kind === 'gof') {
+            return { x: [0, null, 'Relative pressure p/p°'], y: q, legend: true, zero: false, datasets: [
+                { label: 'Experimental', data: xy(zip(d.dft_p, d.dft_exp)), backgroundColor: blue, pointRadius: 2.2 },
+                { label: 'DFT model', data: xy(zip(d.dft_p, d.dft_fit)), borderColor: red, backgroundColor: red,
+                  showLine: true, pointRadius: 0, borderWidth: 1.4 },
+            ] };
+        }
+        const range = d.ranges[poreMethod] || [];
+        return { x: [null, null, 'Pore width (Å)'], y: 'Pore volume (cm³/g)', legend: true,
+                 shade: { lo: range[0], hi: range[1], colour: 'rgba(46,125,50,0.13)' }, datasets: [
+            { label: 'Cumulative', data: xy(zip(d.width, d.cum)), borderColor: blue, backgroundColor: blue,
+              showLine: true, stepped: 'before', pointRadius: 0, borderWidth: 2 },
+            { label: 'Incremental', type: 'bar', data: xy(zip(d.width, d.inc)), backgroundColor: '#c5cde0',
+              barThickness: 2 },
+        ] };
     }
 
-    function pick(points, lo, hi) {
-        return points.filter(function (pt) { return pt[0] >= lo && pt[0] <= hi; });
-    }
-
-    function views(s) {
-        const blue = '#2e5fa3';
-        return {
-            iso: {
-                datasets: [
-                    { label: 'Adsorption', data: s.ads.map(function (pt) { return { x: pt[0], y: pt[1] }; }),
-                      borderColor: blue, backgroundColor: blue, showLine: true, pointRadius: 2, borderWidth: 1.5 },
-                    { label: 'Desorption', data: s.des.map(function (pt) { return { x: pt[0], y: pt[1] }; }),
-                      borderColor: '#c62828', backgroundColor: '#fff', showLine: true, pointRadius: 2.5,
-                      borderWidth: 1.2, borderDash: [4, 2] },
-                ],
-                x: [0, 1, 'Relative pressure p/p°'], y: 'Q (cm³/g STP)', legend: true, shade: false,
-            },
-            bet: {
-                datasets: [
-                    { label: 'Points', data: pick(s.ads, 0.004, 0.35).map(function (pt) {
-                        return { x: pt[0], y: pt[0] / (pt[1] * (1 - pt[0])) }; }),
-                      backgroundColor: blue, pointRadius: 2.5 },
-                    { label: 'Fit', data: s.slope == null ? [] : [0, 0.35].map(function (x) {
-                        return { x: x, y: s.intercept + s.slope * x }; }),
-                      showLine: true, pointRadius: 0, borderColor: '#1b3a6b', borderDash: [5, 3], borderWidth: 1.2 },
-                ],
-                x: [0, 0.35, 'Relative pressure p/p°'], y: '1/[Q(p°/p − 1)]', legend: false, shade: true,
-            },
-            rouq: {
-                datasets: [
-                    { label: 'Q(1−p/p°)', data: pick(s.ads, 0, 0.4).map(function (pt) {
-                        return { x: pt[0], y: pt[1] * (1 - pt[0]) }; }),
-                      borderColor: '#9cb8e0', backgroundColor: blue, showLine: true, pointRadius: 2.5, borderWidth: 1 },
-                ],
-                x: [0, 0.4, 'Relative pressure p/p°'], y: 'Q(1−p/p°)', legend: false, shade: true,
-            },
-        };
-    }
-
-    function draw(canvas, s, view) {
-        if (typeof Chart === 'undefined' || !canvas) { return null; }
-        const v = views(s)[view];
-        return new Chart(canvas, {
+    const charts = {};
+    function draw(canvas) {
+        const kind = canvas.dataset.betChart;
+        if (typeof Chart === 'undefined' || canvas.offsetParent === null) { return; }
+        if (charts[kind]) { charts[kind].destroy(); }
+        const c = config(kind);
+        charts[kind] = new Chart(canvas, {
             type: 'scatter',
-            data: { datasets: v.datasets },
-            plugins: [rangeShade],
+            data: { datasets: c.datasets },
+            plugins: [shade],
             options: {
                 maintainAspectRatio: false, animation: false,
-                plugins: { legend: { display: v.legend, labels: { boxWidth: 10 } }, betRange: v.shade ? ranges(s) : [] },
+                plugins: { legend: { display: c.legend, labels: { boxWidth: 8, font: { size: 10 } } }, betShade: c.shade || null },
                 scales: {
-                    x: { type: 'linear', min: v.x[0], max: v.x[1], title: { display: true, text: v.x[2] } },
-                    y: { beginAtZero: view !== 'rouq', title: { display: true, text: v.y } },
+                    x: { type: 'linear', min: c.x[0] == null ? undefined : c.x[0], max: c.x[1] == null ? undefined : c.x[1],
+                         title: { display: true, text: c.x[2] } },
+                    y: { beginAtZero: c.zero !== false, title: { display: true, text: c.y } },
                 },
             },
         });
     }
+    function drawAll() { document.querySelectorAll('[data-bet-chart]').forEach(draw); }
 
-    // Step 3 preview
-    const fresh = readJson('betNewSeries');
-    if (fresh) {
-        draw(document.getElementById('betPreviewRouq'), fresh, 'rouq');
-        draw(document.getElementById('betPreviewIso'), fresh, 'iso');
-    }
+    // Porosity range: D10–D90 or min–max. On the stored result the choice is saved.
+    document.querySelectorAll('input[name="pore_method"]').forEach(function (radio) {
+        radio.addEventListener('change', function () {
+            poreMethod = radio.value;
+            document.querySelectorAll('input[name="pore_method"]').forEach(function (r) {
+                r.parentElement.classList.toggle('on', r === radio);
+            });
+            const out = document.getElementById('betRange');
+            if (out) { out.textContent = radio.dataset.range; }
+            if (radio.getAttribute('form') === 'betMethod') {
+                document.getElementById('betMethod').submit();
+                return;
+            }
+            const pore = document.querySelector('[data-bet-chart="pore"]');
+            if (pore) { draw(pore); }
+        });
+    });
 
-    // Sample log: click a row to plot it; the buttons switch the plot
-    const series = readJson('betSeries');
-    const canvas = document.getElementById('betLogChart');
-    if (!series || !canvas) { return; }
-    let chart = null;
-    let current = null;
-    let view = 'iso';
-    const title = document.getElementById('betGraphTitle');
-    function plot(id) {
-        const s = series[id];
-        if (!s) { return; }
-        current = id;
-        if (chart) { chart.destroy(); }
-        chart = draw(canvas, s, view);
-        title.textContent = s.label;
-        document.querySelectorAll('[data-bet-plot]').forEach(function (row) {
-            row.classList.toggle('cur', row.dataset.betPlot === String(id));
-        });
+    // Stored result: BET or porosity graphs
+    const toggles = document.querySelectorAll('[data-bet-show]');
+    function show(group) {
+        document.querySelectorAll('[data-bet-group]').forEach(function (g) { g.hidden = g.dataset.betGroup !== group; });
+        toggles.forEach(function (b) { b.classList.toggle('on', b.dataset.betShow === group); });
+        drawAll();
     }
-    document.querySelectorAll('[data-bet-plot]').forEach(function (row) {
-        row.addEventListener('click', function (e) {
-            if (e.target.closest('form, button')) { return; }
-            plot(row.dataset.betPlot);
-        });
-    });
-    document.querySelectorAll('[data-bet-view]').forEach(function (button) {
-        button.addEventListener('click', function () {
-            view = button.dataset.betView;
-            document.querySelectorAll('[data-bet-view]').forEach(function (b) { b.classList.toggle('on', b === button); });
-            plot(current);
-        });
-    });
-    document.querySelectorAll('[data-bet-toggle]').forEach(function (button) {
-        button.addEventListener('click', function () {
-            const rows = document.querySelectorAll('[data-bet-row-of="' + button.dataset.betToggle + '"]');
-            const open = button.textContent === '▸';
-            rows.forEach(function (r) { r.hidden = !open; });
-            button.textContent = open ? '▾' : '▸';
-        });
-    });
-    const firstRow = document.querySelector('[data-bet-plot]');
-    if (firstRow) { plot(firstRow.dataset.betPlot); }
+    toggles.forEach(function (b) { b.addEventListener('click', function () { show(b.dataset.betShow); }); });
+    if (toggles.length) { show('bet'); } else { drawAll(); }
 })();

@@ -696,73 +696,62 @@ INSERT INTO tbl_unprivileged_tables (table_name) VALUES
     ('tbl_psd_measurement')
 ON CONFLICT (table_name) DO NOTHING;
 
--- BET surface area on a material's BET tab, imported from Micromeritics text exports
--- (services/bet.py). One row per measurement. Both fits are kept: the instrument's range
--- (found by refitting, as the export does not hold it) and the longest range meeting
--- ISO 9277:2022 Annex B; headline says which gives bet_area_m2g ('entered' for a value
--- with no isotherm). The operator's name is never stored (GDPR); operator_code is an
--- optional pseudonymous lab code.
-CREATE TABLE IF NOT EXISTS tbl_bet_measurement (
-    measurement_id      SERIAL PRIMARY KEY,
-    material_id         TEXT NOT NULL REFERENCES tbl_materials(material_id) ON DELETE CASCADE,
+-- BET surface area and porosity on a material's BET / Porosity tab, imported from one
+-- Micromeritics MicroActive workbook (services/bet.py). One result per material: a new
+-- import replaces it. BET values are the instrument's own (BET tabular report); the
+-- porosity range comes from the DFT pore table (D10–D90 by volume above 20 Å, or the
+-- smallest to largest pore width). The arrays hold what the graphs need. The operator and
+-- the file path in the workbook header are never stored (GDPR).
+CREATE TABLE IF NOT EXISTS tbl_bet_porosity (
+    material_id         TEXT PRIMARY KEY REFERENCES tbl_materials(material_id) ON DELETE CASCADE,
+    file_name           TEXT,
     sample_name         TEXT,
-    measured_at         TIMESTAMP,
-    material_class      TEXT,
-    analysis_template   TEXT,
-    adsorbate           TEXT,                       -- n2, kr or ar
+    analysed_at         TIMESTAMP,
+    software            TEXT,                       -- e.g. MicroActive 7.00
+    instrument          TEXT,                       -- model only, e.g. 3Flex
+    adsorptive          TEXT,                       -- e.g. N2
+    bath_temp_k         DOUBLE PRECISION,
+    sample_mass_g       DOUBLE PRECISION,
+    p0_kpa              DOUBLE PRECISION,           -- median saturation pressure
+    q_unit              TEXT,                       -- unit of the quantity adsorbed, e.g. mmol/g
+    bet_area_m2g        DOUBLE PRECISION NOT NULL,
+    bet_area_err        DOUBLE PRECISION,
+    bet_slope           DOUBLE PRECISION,
+    bet_intercept       DOUBLE PRECISION,
+    bet_c               DOUBLE PRECISION,
+    bet_qm              DOUBLE PRECISION,
+    bet_r               DOUBLE PRECISION,           -- correlation coefficient
     cross_section_nm2   DOUBLE PRECISION,
-    p0_kpa              DOUBLE PRECISION,
-    p0_source           TEXT,
-    gas_purity_pct      DOUBLE PRECISION,
-    sample_mass_g       DOUBLE PRECISION,           -- degassed mass
-    degas_temp_c        DOUBLE PRECISION,
-    degas_time_h        DOUBLE PRECISION,
-    degas_mode          TEXT,
-    method              TEXT,
-    evaluation          TEXT,                       -- multipoint or single_point
-    instrument          TEXT,
-    reference_material  TEXT,
-    operator_code       TEXT,
-    summary_area_m2g    DOUBLE PRECISION,           -- as reported by the instrument
-    summary_area_err    DOUBLE PRECISION,
-    summary_slope       DOUBLE PRECISION,
-    summary_intercept   DOUBLE PRECISION,
-    summary_c           DOUBLE PRECISION,
-    summary_qm          DOUBLE PRECISION,
-    summary_r           DOUBLE PRECISION,
-    inst_lo             DOUBLE PRECISION,
-    inst_hi             DOUBLE PRECISION,
-    inst_points         INTEGER,
-    inst_slope          DOUBLE PRECISION,
-    inst_intercept      DOUBLE PRECISION,
-    inst_r2             DOUBLE PRECISION,
-    inst_qm             DOUBLE PRECISION,
-    inst_c              DOUBLE PRECISION,
-    inst_area           DOUBLE PRECISION,
-    inst_p_mono         DOUBLE PRECISION,
-    valid_lo            DOUBLE PRECISION,
-    valid_hi            DOUBLE PRECISION,
-    valid_points        INTEGER,
-    valid_slope         DOUBLE PRECISION,
-    valid_intercept     DOUBLE PRECISION,
-    valid_r2            DOUBLE PRECISION,
-    valid_qm            DOUBLE PRECISION,
-    valid_c             DOUBLE PRECISION,
-    valid_area          DOUBLE PRECISION,
-    valid_p_mono        DOUBLE PRECISION,
-    headline            TEXT NOT NULL,              -- instrument, valid or entered
-    bet_area_m2g        DOUBLE PRECISION,
-    ads_p               DOUBLE PRECISION[],
-    ads_q               DOUBLE PRECISION[],         -- cm³/g STP
-    des_p               DOUBLE PRECISION[],
+    bet_fit_lo          DOUBLE PRECISION,           -- p/p° range of the fitted points
+    bet_fit_hi          DOUBLE PRECISION,
+    bet_fit_points      INTEGER,
+    dft_model           TEXT,
+    dft_branch          TEXT,
+    dft_lambda          DOUBLE PRECISION,           -- regularisation
+    dft_fit_sd          DOUBLE PRECISION,           -- standard deviation of fit, in q_unit
+    pore_method         TEXT,                       -- d10_d90 or min_max; NULL with no DFT
+    pore_lo_a           DOUBLE PRECISION,           -- the stored porosity range (Å)
+    pore_hi_a           DOUBLE PRECISION,
+    pore_d10_a          DOUBLE PRECISION,
+    pore_d50_a          DOUBLE PRECISION,
+    pore_d90_a          DOUBLE PRECISION,
+    pore_min_a          DOUBLE PRECISION,
+    pore_max_a          DOUBLE PRECISION,
+    pore_volume_cm3g    DOUBLE PRECISION,           -- total DFT pore volume
+    pore_area_m2g       DOUBLE PRECISION,           -- total DFT pore area
+    ads_p               DOUBLE PRECISION[],         -- isotherm, adsorption branch
+    ads_q               DOUBLE PRECISION[],
+    des_p               DOUBLE PRECISION[],         -- desorption branch
     des_q               DOUBLE PRECISION[],
-    checks              JSONB NOT NULL DEFAULT '[]',
-    qc                  TEXT NOT NULL,              -- pass, review, fail or none
-    filenames           TEXT,
+    dft_p               DOUBLE PRECISION[],         -- DFT isotherm table
+    dft_q_exp           DOUBLE PRECISION[],
+    dft_q_fit           DOUBLE PRECISION[],
+    pore_width_a        DOUBLE PRECISION[],         -- DFT pore table
+    pore_cum_cm3g       DOUBLE PRECISION[],
+    pore_inc_cm3g       DOUBLE PRECISION[],
     imported_at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS idx_bet_material ON tbl_bet_measurement (material_id, measured_at DESC);
 
 INSERT INTO tbl_unprivileged_tables (table_name) VALUES
-    ('tbl_bet_measurement')
+    ('tbl_bet_porosity')
 ON CONFLICT (table_name) DO NOTHING;

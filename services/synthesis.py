@@ -319,7 +319,7 @@ MATERIAL_TABS = {
     "synthesis": "Synthesis route",
     "coa": "CoA",
     "psd": "PSD",
-    "bet": "BET",
+    "bet": "BET / Porosity",
     "sem": "SEM",
     "composition": "Composition & structure",
     "physical": "Physical properties",
